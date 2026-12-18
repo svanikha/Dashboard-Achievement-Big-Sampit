@@ -1,0 +1,94 @@
+import Link from 'next/link';
+import type { ReactNode } from 'react';
+import { estColor, pct } from '@/lib/format';
+
+export function CatLogo({ size = 44 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 44 44" aria-hidden="true">
+      <path d="M8 16 L8 4 L18 11 L26 11 L36 4 L36 16 C40 20 40 34 34 38 C28 42 16 42 10 38 C4 34 4 20 8 16 Z" fill="#2F63D1" />
+      <circle cx="16" cy="25" r="2.6" fill="#fff" />
+      <circle cx="28" cy="25" r="2.6" fill="#fff" />
+    </svg>
+  );
+}
+
+export function Brand() {
+  return (
+    <Link href="/" className="flex items-center gap-4 no-underline">
+      <CatLogo />
+      <div className="border-l-2 border-ink pl-4">
+        <div className="text-[22px] font-extrabold text-ink">OPPO Big Sampit</div>
+        <div className="text-xs font-semibold tracking-[0.14em] text-blue">TRAINING TEAM · KALIMANTAN TENGAH</div>
+      </div>
+    </Link>
+  );
+}
+
+/** Kartu putih berbingkai biru dengan hiasan telinga kucing. */
+export function Panel({ children, className = '', id, ears = true }: { children: ReactNode; className?: string; id?: string; ears?: boolean }) {
+  return (
+    <section id={id} className={`relative min-w-0 rounded-[26px] border-2 border-blue-line bg-white/95 p-5 sm:p-6 ${className}`}>
+      {ears && (
+        <svg width="56" height="16" viewBox="0 0 56 16" aria-hidden="true" className="absolute left-10 -top-[14px]">
+          <path d="M2 16 L10 2 L18 16 Z M38 16 L46 2 L54 16 Z" fill="#4D7BE0" />
+        </svg>
+      )}
+      {children}
+    </section>
+  );
+}
+
+export function PanelTitle({ title, right }: { title: string; right?: ReactNode }) {
+  return (
+    <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+      <h2 className="m-0 text-2xl font-extrabold text-blue-dark sm:text-[28px]">{title}</h2>
+      {right}
+    </div>
+  );
+}
+
+export function PillLink({ href, children, solid = false }: { href: string; children: ReactNode; solid?: boolean }) {
+  return (
+    <Link
+      href={href}
+      className={`inline-flex h-11 items-center rounded-full px-[18px] text-[13px] font-bold no-underline ${solid ? 'bg-blue text-white tracking-wide hover:text-white' : 'border-2 border-blue-line bg-white text-blue-dark'}`}
+    >
+      {children}
+    </Link>
+  );
+}
+
+export function Chip({ href, active, children }: { href: string; active: boolean; children: ReactNode }) {
+  return (
+    <Link
+      href={href}
+      scroll={false}
+      aria-current={active ? 'true' : undefined}
+      className={`inline-flex min-h-11 items-center rounded-full border-2 border-blue-line px-4 text-sm font-bold no-underline ${active ? 'bg-blue text-white hover:text-white' : 'bg-white text-blue-dark'}`}
+    >
+      {children}
+    </Link>
+  );
+}
+
+export function EstBadge({ est, prefix = 'EST ' }: { est: number | null; prefix?: string }) {
+  return (
+    <span className="inline-block rounded-xl px-2.5 py-0.5 text-[11px] font-bold tracking-wide text-white" style={{ background: estColor(est) }}>
+      {prefix}{pct(est)}
+    </span>
+  );
+}
+
+export function Badge({ children, tone = 'blue' }: { children: ReactNode; tone?: 'blue' | 'brown' | 'outline' | 'soft' }) {
+  const cls = {
+    blue: 'bg-blue text-white',
+    brown: 'bg-brown text-white',
+    outline: 'border-2 border-blue-line bg-white text-blue-dark',
+    soft: 'border border-[#E5D3C6] bg-brown-tint text-brown',
+  }[tone];
+  return <span className={`rounded-2xl px-3.5 py-1.5 text-[13px] font-bold ${cls}`}>{children}</span>;
+}
+
+export function Empty({ children }: { children: ReactNode }) {
+  return <p className="m-0 rounded-2xl border border-dashed border-line2 bg-tint px-4 py-6 text-center text-sm text-muted">{children}</p>;
+}
