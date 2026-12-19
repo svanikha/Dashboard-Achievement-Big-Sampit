@@ -66,6 +66,8 @@ export function makeAreaMatcher(areas: AreaRef[], aliases: AliasRef[]) {
 export const isReportHarian = (headers: string[]) =>
   headers.some((h) => norm(h) === 'WAREHOUSE_SALES_ORG_L9') && headers.some((h) => norm(h) === 'CSC_GOODS_VERSION');
 
+export const isKnownHeaders = (headers: string[]) => isVerificationHeaders(headers) || isPreorder(headers);
+
 export const isVerificationHeaders = (headers: string[]) =>
   isReportHarian(headers) || (headers.some((h) => /verification time/i.test(h)) && headers.some((h) => /marketing name/i.test(h)));
 
@@ -223,4 +225,51 @@ export function parseRekap(matrix: unknown[][], opts: { areas: AreaRef[]; aliase
     rows.push({ region, area_id, sales: iSales >= 0 ? String(r[iSales] ?? '').trim() : '', target: iTarget >= 0 ? num(r[iTarget]) : null, actual });
   }
   return { rows, unknownAreas: unknown, headerRow: hi + 1, actualColumn: head[iActual], targetColumn: iTarget >= 0 ? head[iTarget] : null };
+}
+
+/* ---------- File pre-order (Booking Order / 全渠道预订明细) ---------- */
+
+export const isPreorder = (headers: string[]) =>
+  headers.some((h) => norm(h) === 'BOOKING ACTIVITY NAME') && headers.some((h) => norm(h) === 'L9 ORGANIZATION');
+
+const keyOf = (s: unknown) => String(s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+/** "PO Reno17" → "RENO17", dicocokkan dengan Booking Activity Name "(ID) PRE ORDER RENO17 SERIES". */
+export const preorderKey = (kpiName: string) => keyOf(kpiName.replace(/^\s*(PO|PRE ?ORDER)\b/i, ''));
+
+export type PreorderResult = RekapResult & { period: string; lastDay: number; counted: number; cancelled: number; otherActivities: Record<string, number>; otherMonths: number };
+
+/** Satu baris = satu booking. Dihitung: aktivitas yang cocok dengan nama KPI, status bukan Cancelled, bulan terbaru di file. */
+export function parsePreorder(rows: Record<string, unknown>[], opts: { areas: AreaRef[]; aliases: AliasRef[]; kpiName: string }): PreorderResult {
+  const areaOf = makeAreaMatcher(opts.areas, opts.aliases);
+  const key = preorderKey(opts.kpiName);
+  const matching = rows.filter((r) => { const g = getter(r); return key && keyOf(g('Booking Activity Name')).includes(key); });
+  const otherActivities: Record<string, number> = {};
+  for (const r of rows) {
+    const g = getter(r);
+    const act = String(g('Booking Activity Name') ?? '').trim();
+    if (!key || !keyOf(act).includes(key)) otherActivities[act || '(kosong)'] = (otherActivities[act || '(kosong)'] || 0) + 1;
+  }
+  const dated = matching.map((r) => ({ r, g: getter(r), dt: toDate(getter(r)('Booking Time')) })).filter((x) => x.dt);
+  const period = dated.reduce((p, x) => { const k = `${x.dt!.y}-${String(x.dt!.m).padStart(2, '0')}`; return k > p ? k : p; }, '');
+  const byArea = new Map<string, RekapRow>();
+  const unknown = new Set<string>();
+  let lastDay = 0, counted = 0, cancelled = 0, otherMonths = 0;
+  for (const { g, dt } of dated) {
+    if (`${dt!.y}-${String(dt!.m).padStart(2, '0')}` !== period) { otherMonths++; continue; }
+    if (/CANCEL/i.test(String(g('Status') ?? ''))) { cancelled++; continue; }
+    const qty = Number(g('Booking Quantity')) || 1;
+    const region = String(g('L9 Organization') ?? '').trim() || '(kosong)';
+    const area_id = areaOf(region);
+    if (!area_id) unknown.add(region);
+    const k = area_id ?? `?${region}`;
+    const row = byArea.get(k) ?? { region, area_id, sales: '', target: null, actual: 0 };
+    row.actual += qty;
+    byArea.set(k, row);
+    lastDay = Math.max(lastDay, dt!.d);
+    counted += qty;
+  }
+  return {
+    rows: [...byArea.values()].sort((a, b) => b.actual - a.actual), unknownAreas: [...unknown], headerRow: 1,
+    actualColumn: 'jumlah booking', targetColumn: null, period, lastDay, counted, cancelled, otherActivities, otherMonths,
+  };
 }
