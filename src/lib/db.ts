@@ -30,6 +30,13 @@ export function ensureSchema(): Promise<void> {
       g.__schema = undefined;
       throw e;
     }
+    // Jalur cepat (1 query): skema sudah terbaru, tidak perlu kunci. Penting untuk server yang baru menyala.
+    try {
+      const v = await c.query<{ version: number }>('select version from schema_meta where id = 1');
+      if ((v.rows[0]?.version ?? 0) >= SCHEMA_VERSION) { c.release(); return; }
+    } catch {
+      // tabel schema_meta belum ada: lanjut ke pembuatan skema
+    }
     try {
       await c.query('select pg_advisory_lock(727001)');
       const has = await c.query(`select to_regclass('public.schema_meta') is not null as ok`);
