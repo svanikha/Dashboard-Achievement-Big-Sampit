@@ -187,7 +187,10 @@ function Uploader(p: Props & { onAlias: (t: string, a: string) => Promise<void>;
     setBusy('Menyiapkan…');
     const begin = await beginVerificationUpload({
       fileName: loaded.file.name, mode,
-      months: months.map((m) => ({ period: m.period, lastDay: m.lastDay, hp: m.hp, iot: m.iot, rowCount: m.rows.length })),
+      months: months.map((m) => ({
+        period: m.period, lastDay: m.lastDay, hp: m.hp, iot: m.iot, rowCount: m.rows.length,
+        promoters: Object.entries(m.promoters).flatMap(([area_id, list]) => list.map((x) => ({ area_id, name: x.name, units: x.units }))),
+      })),
     });
     if (begin.error || !begin.ids) { setBusy(null); return p.onError(`Gagal menyimpan: ${begin.error}`); }
     const ids = Object.values(begin.ids);

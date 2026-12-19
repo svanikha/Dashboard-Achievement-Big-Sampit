@@ -28,7 +28,10 @@ async function run(fn: () => Promise<string | void>): Promise<Result> {
 
 /* ---------- Upload Verification Data ---------- */
 
-const monthMeta = z.object({ period, lastDay: z.number().int().min(1).max(31), hp: z.number(), iot: z.number(), rowCount: z.number().int() });
+const monthMeta = z.object({
+  period, lastDay: z.number().int().min(0).max(31), hp: z.number(), iot: z.number(), rowCount: z.number().int(),
+  promoters: z.array(z.object({ area_id: uuid, name: z.string().min(1).max(120), units: z.number() })).max(5000).default([]),
+});
 
 /** Langkah 1: buat catatan upload (status "proses") per bulan. */
 export async function beginVerificationUpload(input: { fileName: string; mode: 'replace' | 'append'; months: z.infer<typeof monthMeta>[] }): Promise<Result & { ids?: Record<string, string> }> {
@@ -41,6 +44,10 @@ export async function beginVerificationUpload(input: { fileName: string; mode: '
        values ('verification', $1, $2, $3, $4, $5, 'proses', $6, $7) returning id`,
       [m.period, String(input.fileName).slice(0, 200), m.rowCount, m.lastDay, { hp: m.hp, iot: m.iot, mode: input.mode }, me.id, me.name]);
     ids[m.period] = r.id;
+    if (m.promoters.length) {
+      await q(`insert into promoters (upload_id, period, area_id, name, units) select $1, $2, * from unnest($3::uuid[], $4::text[], $5::numeric[])`,
+        [r.id, m.period, m.promoters.map((x) => x.area_id), m.promoters.map((x) => x.name), m.promoters.map((x) => x.units)]);
+    }
   }
   return { ids };
 }
@@ -72,7 +79,10 @@ export async function finishVerificationUpload(ids: string[], mode: 'replace' | 
         if (!rows[0]) continue;
         if (mode === 'replace') {
           const old = await c.query<{ id: string }>(`update uploads set status = 'diganti' where kind = 'verification' and period = $1 and status = 'aktif' and id <> $2 returning id`, [rows[0].period, id]);
-          if (old.rows.length) await c.query('delete from daily_sales where upload_id = any($1::uuid[])', [old.rows.map((o) => o.id)]);
+          if (old.rows.length) {
+            await c.query('delete from daily_sales where upload_id = any($1::uuid[])', [old.rows.map((o) => o.id)]);
+            await c.query('delete from promoters where upload_id = any($1::uuid[])', [old.rows.map((o) => o.id)]);
+          }
         }
       }
     });

@@ -71,9 +71,22 @@ export async function lastDayOf(period: string): Promise<{ lastDay: number; hasD
   return { lastDay: 0, hasData: false };
 }
 
+export const PC_BUCKETS = ['0 unit', '< 5 unit', '< 10 unit', '11–15 unit', '16–29 unit', '30 unit up'];
+export const pcBucketOf = (u: number) => (u <= 0 ? 0 : u < 5 ? 1 : u <= 10 ? 2 : u <= 15 ? 3 : u <= 29 ? 4 : 5);
+
+function pcSummary(rows: { area_id: string; units: number }[]) {
+  const pc: Record<string, number> = {};
+  const pcBuckets: Record<string, number[]> = {};
+  for (const r of rows) {
+    pc[r.area_id] = (pc[r.area_id] ?? 0) + 1;
+    (pcBuckets[r.area_id] ??= [0, 0, 0, 0, 0, 0])[pcBucketOf(r.units)]++;
+  }
+  return { pc, pcBuckets };
+}
+
 export async function loadDashboard(requested?: string): Promise<Dashboard> {
   const period = isValidPeriod(requested) ? requested : await defaultPeriod();
-  const [{ areas, trainers }, settings, periods, { lastDay, hasData }, kpiRows, targets, actuals, so, up] = await Promise.all([
+  const [{ areas, trainers }, settings, periods, { lastDay, hasData }, kpiRows, targets, actuals, so, up, pcRows] = await Promise.all([
     loadAreas(period),
     loadSettings(),
     loadPeriods(),
@@ -83,6 +96,7 @@ export async function loadDashboard(requested?: string): Promise<Dashboard> {
     q<{ area_id: string; kpi_id: string; value: number }>('select area_id, kpi_id, value from actuals where period = $1', [period]),
     q<{ area_id: string; category: string; qty: number }>('select area_id, category, sum(qty) as qty from v_sales where period = $1 group by area_id, category', [period]),
     q1<{ created_at: Date; kind: string; file_name: string | null }>(`select created_at, kind, file_name from uploads where status = 'aktif' order by created_at desc limit 1`),
+    q<{ area_id: string; units: number }>('select area_id, sum(units) as units from v_promoters where period = $1 group by area_id, upper(name)', [period]),
   ]);
   const kpis: KpiData[] = kpiRows.map((k) => ({ ...k, target: {}, actual: {} }));
   const byId = new Map(kpis.map((k) => [k.id, k]));
@@ -106,6 +120,7 @@ export async function loadDashboard(requested?: string): Promise<Dashboard> {
     trainers,
     kpis,
     settings,
+    ...pcSummary(pcRows),
   };
 }
 

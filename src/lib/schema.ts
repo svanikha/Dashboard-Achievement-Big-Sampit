@@ -1,7 +1,7 @@
 /* Skema database. Dijalankan otomatis (idempoten) saat aplikasi pertama kali tersambung ke database,
    jadi tidak ada SQL yang perlu dijalankan manual. Tambahkan perubahan baru di akhir sebagai langkah baru. */
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 export const SCHEMA_SQL = /* sql */ `
 create extension if not exists pgcrypto;
@@ -144,9 +144,22 @@ create table if not exists actuals (
   primary key (period, area_id, kpi_id)
 );
 
+-- Promoter (PC) yang tercatat men-scan per bulan per area, dari Verification Data / REPORT HARIAN.
+create table if not exists promoters (
+  upload_id uuid not null references uploads(id) on delete cascade,
+  period text not null,
+  area_id uuid not null references areas(id) on delete cascade,
+  name text not null,
+  units numeric not null default 0 -- unit HP (Sell Out All Type) yang di-scan promoter ini
+);
+create index if not exists promoters_period_idx on promoters(period, area_id);
+
 -- Hanya data upload berstatus aktif yang tampil di dashboard.
 create or replace view v_sales as
   select d.* from daily_sales d join uploads u on u.id = d.upload_id where u.status = 'aktif';
+
+create or replace view v_promoters as
+  select p.* from promoters p join uploads u on u.id = p.upload_id where u.status = 'aktif';
 
 create table if not exists schema_meta (id int primary key default 1, version int not null);
 `;

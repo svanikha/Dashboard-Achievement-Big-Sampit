@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { Badge, Chip, Empty, EstBadge, Panel, PanelTitle } from '@/components/ui';
 import { ExportButton, PrintButton } from '@/components/ExportButton';
+import { PcCoverage } from '@/components/PcCoverage';
 import { PageShell, SetupNeeded, SiteHeader } from '@/components/SiteHeader';
 import { cachedDashboard as loadDashboard } from '@/lib/cached';
 import { fmtDateTime, fmtValue, monthName, monthShort, nf, pct, rankColor } from '@/lib/format';
@@ -78,6 +79,8 @@ export default async function Home({ searchParams }: { searchParams: SP }) {
 
       {sel ? <KpiTables d={d} kpiId={sel.id} /> : <OverallTables d={d} />}
 
+      <PcCoverage d={d} />
+
       <div className="flex flex-wrap items-center gap-4 rounded-[18px] border border-line2 bg-white/80 px-4 py-3.5 text-[13px] text-ink2">
         <span><b className="text-blue-dark">Est. Ach</b> = Aktual ÷ Time Gone ÷ Target (proyeksi akhir bulan)</span>
         <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-full bg-blue" />Est ≥ 100%</span>
@@ -92,6 +95,9 @@ export default async function Home({ searchParams }: { searchParams: SP }) {
     </PageShell>
   );
 }
+
+/** Total PC dari beberapa area. */
+const pcOf = (d: Dashboard, areaIds: string[]) => areaIds.reduce((s, id) => s + (d.pc[id] ?? 0), 0);
 
 function AchCell({ ach, i, n, tg }: { ach: number | null; i: number; n: number; tg: number }) {
   if (ach == null) return <td className="text-center text-xs text-muted">Target belum diisi</td>;
@@ -117,6 +123,7 @@ function KpiTables({ d, kpiId }: { d: Dashboard; kpiId: string }) {
           <table className="t min-w-[720px]">
             <thead><tr>
               <th className="w-[6%] text-center">Rank</th><th className="text-left">Region</th><th className="text-left">Sales</th>
+              <th className="num" title="Jumlah promoter yang men-scan bulan ini">PC</th>
               <th className="num">Target</th><th className="num">Aktual</th><th className="text-center">Ach %</th>
               <th className="num !text-brown">Est. Aktual</th><th className="text-center !text-brown">Est. Ach %</th>
             </tr></thead>
@@ -126,6 +133,7 @@ function KpiTables({ d, kpiId }: { d: Dashboard; kpiId: string }) {
                   <td className="text-center font-extrabold text-blue-dark">{s.rank ?? '–'}</td>
                   <td className="font-bold"><Link href={`/area?periode=${d.period}&area=${s.areaId}`} className="text-ink no-underline">{s.area}</Link></td>
                   <td><Link href={`/area?periode=${d.period}&area=${s.areaId}`} className="font-medium no-underline">{s.sales}</Link></td>
+                  <td className="num">{d.pc[s.areaId] ?? '–'}</td>
                   <td className="num">{s.target ? fv(s.target) : '–'}</td>
                   <td className="num">{fv(s.actual)}</td>
                   <AchCell ach={s.ach} i={i} n={ranked} tg={d.timeGone} />
@@ -136,6 +144,7 @@ function KpiTables({ d, kpiId }: { d: Dashboard; kpiId: string }) {
             </tbody>
             <tfoot><tr>
               <td /><td className="font-extrabold">SAMPIT BIG</td><td />
+              <td className="num">{pcOf(d, d.areas.map((a) => a.id)) || '–'}</td>
               <td className="num">{fv(r.total.target)}</td><td className="num">{fv(r.total.actual)}</td>
               <td className="text-center font-extrabold">{pct(r.total.ach)}</td>
               <td className="num">{fv(r.total.estActual)}</td><td className="text-center font-extrabold">{pct(r.total.est)}</td>
@@ -153,7 +162,7 @@ function KpiTables({ d, kpiId }: { d: Dashboard; kpiId: string }) {
               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <div className={`text-base font-extrabold ${t.nonTrainer ? 'text-grey' : 'text-blue-dark'}`}>{t.name}</div>
                 <div className="text-xs text-muted">{t.areaNames.join(', ')}</div>
-                <div className="text-xs text-ink2">Target {t.target ? fv(t.target) : '–'} · Aktual {fv(t.actual)} · Est {fv(t.estActual)}</div>
+                <div className="text-xs text-ink2">Target {t.target ? fv(t.target) : '–'} · Aktual {fv(t.actual)} · Est {fv(t.estActual)} · PC {pcOf(d, d.trainers.find((x) => x.id === t.id)?.areaIds ?? []) || '–'}</div>
               </div>
               <div className="flex flex-col items-end gap-1 text-right">
                 <span className="text-[26px] font-extrabold leading-none">{pct(t.ach, 1)}</span>

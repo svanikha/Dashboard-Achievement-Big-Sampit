@@ -25,4 +25,8 @@ export type Dashboard = {
   trainers: TrainerInfo[];
   kpis: KpiData[];
   settings: Settings;
+  /** Jumlah promoter (PC) per area_id di bulan ini. */
+  pc: Record<string, number>;
+  /** Sebaran PC per area_id menurut unit sell-out HP: [0, 1–4, 5–10, 11–15, 16–29, 30+]. */
+  pcBuckets: Record<string, number[]>;
 };
