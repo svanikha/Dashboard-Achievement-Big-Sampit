@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Panel, PanelTitle } from '@/components/ui';
 import { abortUpload, addAlias as addAliasAction, appendDailyRows, beginVerificationUpload, finishVerificationUpload, rollbackUpload, saveRekap as saveRekapAction } from '../actions';
-import { parseRekap, parseVerification, type AliasRef, type AreaRef, type RekapResult, type SeriesRule, type VerificationResult } from '@/lib/parse';
+import { isVerificationHeaders, parseRekap, parseVerification, type AliasRef, type AreaRef, type RekapResult, type SeriesRule, type VerificationResult } from '@/lib/parse';
 import { fmtDateTime, fmtValue, monthName, monthShortYear, nf } from '@/lib/format';
 import { daysInMonth } from '@/lib/calc';
 
@@ -30,7 +30,17 @@ async function readFile(file: File): Promise<Loaded> {
   const XLSX = await import('xlsx');
   const buf = await file.arrayBuffer();
   const wb = XLSX.read(buf, { type: 'array', cellDates: false });
-  const ws = wb.Sheets[wb.SheetNames[0]];
+  // File mentah sering berisi beberapa sheet (pivot, detail): pakai sheet pertama yang kolomnya dikenali.
+  const headerOf = (name: string) => {
+    const sh = wb.Sheets[name];
+    if (!sh?.['!ref']) return [];
+    const r = XLSX.utils.decode_range(sh['!ref']);
+    const out: string[] = [];
+    for (let c = r.s.c; c <= r.e.c; c++) out.push(String(sh[XLSX.utils.encode_cell({ r: r.s.r, c })]?.v ?? ''));
+    return out;
+  };
+  const name = wb.SheetNames.find((n) => isVerificationHeaders(headerOf(n))) ?? wb.SheetNames[0];
+  const ws = wb.Sheets[name];
   const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(ws, { defval: '', raw: true });
   const matrix = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, defval: '', raw: true });
   return { file, rows, matrix, headers: (matrix[0] ?? []).map((h) => String(h)) };
@@ -138,7 +148,7 @@ function Uploader(p: Props & { onAlias: (t: string, a: string) => Promise<void>;
     try {
       const l = await readFile(f);
       setLoaded(l);
-      const isVer = l.headers.some((h) => /verification time/i.test(h)) && l.headers.some((h) => /marketing name/i.test(h));
+      const isVer = isVerificationHeaders(l.headers);
       setKind(isVer ? 'verification' : 'rekap');
     } catch (e) {
       p.onError(`File tidak bisa dibaca: ${(e as Error).message}`);
@@ -213,7 +223,7 @@ function Uploader(p: Props & { onAlias: (t: string, a: string) => Promise<void>;
       >
         <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#2F63D1" strokeWidth="2" aria-hidden="true"><path d="M12 16V4m0 0l-5 5m5-5l5 5M4 20h16" /></svg>
         <span className="text-base font-extrabold text-blue-dark">{loaded ? loaded.file.name : 'Tarik file ke sini, atau klik untuk memilih'}</span>
-        <span className="text-xs text-muted">Verification Data (Sell Out) terbaca otomatis. File rekap PO / Sell In: kolom Region, Sales, Target, Qty / Nilai.</span>
+        <span className="text-xs text-muted">Verification Data atau REPORT HARIAN (Sell Out) terbaca otomatis. File rekap PO / Sell In: kolom Region, Sales, Target, Qty / Nilai.</span>
         <input type="file" accept=".xlsx,.xls,.csv" className="sr-only" onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
       </label>
 
@@ -280,7 +290,7 @@ function Uploader(p: Props & { onAlias: (t: string, a: string) => Promise<void>;
                     {p.monthStatus[m.period] && <div className="text-xs text-brown">Sudah ada data bulan ini (s/d tgl {p.monthStatus[m.period]}){mode === 'replace' ? ', akan diganti' : ', akan ditambah'}</div>}
                   </div>
                 ))}
-                {months.length === 0 && <p className="m-0 text-sm text-brown">Tidak ada baris HP/IoT yang terbaca. Pastikan ini file Verification Data.</p>}
+                {months.length === 0 && <p className="m-0 text-sm text-brown">Tidak ada baris HP/IoT yang terbaca. Pastikan ini file Verification Data atau REPORT HARIAN.</p>}
               </div>
               <p className="m-0 text-xs text-muted">
                 {nf(loaded.rows.length)} baris terbaca · {nf(ver.used)} unit HP/IoT dihitung · {nf(ver.notCountedQty)} unit aksesoris / model lain tidak dihitung
@@ -292,6 +302,9 @@ function Uploader(p: Props & { onAlias: (t: string, a: string) => Promise<void>;
                   {Object.entries(ver.notCounted).sort((a, b) => b[1] - a[1]).map(([k, v]) => <div key={k}>{k} · {nf(v)}</div>)}
                   <p className="mb-0 mt-2 text-muted">Ada model HP/IoT baru yang masuk sini? Tambahkan polanya di menu KPI & Seri.</p>
                 </div>
+              )}
+              {Object.keys(ver.excluded).length > 0 && (
+                <p className="m-0 text-xs text-brown">Tidak dihitung: {Object.entries(ver.excluded).map(([k, v]) => `${k} ${nf(v)} unit`).join(' · ')}.</p>
               )}
               {Object.keys(ver.execs).length > 0 && (
                 <p className="m-0 text-xs text-muted">Sales Executive di file: {Object.entries(ver.execs).map(([aid, names]) => `${p.areas.find((a) => a.id === aid)?.name}: ${Object.keys(names).join(', ')}`).join(' · ')}</p>

@@ -37,6 +37,10 @@ Semua rumus ada di `src/lib/calc.ts` dan dites di `src/lib/calc.test.ts` dengan 
 
 File diparsing di browser admin, lalu hanya ringkasan per hari/area/seri/toko yang dikirim ke database, jadi file besar (histori Jan–Nov) tidak terkena batas ukuran upload server.
 
+**REPORT HARIAN (Sell Out).** Satu baris per unit. Area = `Warehouse_Sales_Org_L9`, tanggal = `Verification_Time`, model = `CSC_Goods_Version`, kategori = `CSC_Category_L1` (mobile phone = HP; audio/tablet/wearables = IoT; Self-collected, aksesoris, third-party tidak dihitung). Sheet yang kolomnya dikenali dipilih otomatis.
+
+**Unit yang tidak dihitung (kedua format):** scan `SYSTEM 24 HR AUTO SOLD` dan semua scan dengan posisi Sales Support (unit demo). Jumlahnya ditampilkan di pratinjau upload.
+
 **Rekap (PO Reno17, Sell In, KPI manual lain).** Satu sheet dengan baris header berisi `Region`/`Area`, kolom aktual (`Qty`, `Aktual`, `Nilai`, …), opsional `Sales` dan `Target`. Baris total (SAMPIT BIG) dilewati. Format file PO dan Sell In asli belum ada; begitu contohnya ada, parser khusus bisa ditambahkan.
 
 ## Setup (sekali saja)

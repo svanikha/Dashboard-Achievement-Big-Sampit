@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanStore, parseRekap, parseVerification, toDate } from './parse';
+import { cleanStore, isReportHarian, isVerificationHeaders, parseRekap, parseVerification, toDate, type SeriesRule } from './parse';
 
 const areas = [{ id: 'pky1', name: 'PKY 1' }, { id: 'kas', name: 'Kasongan' }];
 const aliases = [{ text: 'PKY1', area_id: 'pky1' }];
@@ -78,5 +78,48 @@ describe('parser file rekap', () => {
   it('membaca angka rupiah berformat Indonesia', () => {
     const r = parseRekap([['Area', 'Target', 'Nilai'], ['PKY 1', 'Rp 1.890.000.000', '848.963.000']], { areas, aliases });
     expect(r.rows[0]).toMatchObject({ target: 1890000000, actual: 848963000 });
+  });
+});
+
+describe('REPORT HARIAN', () => {
+  const series: SeriesRule[] = [
+    { name: 'A Series', category: 'HP', pattern: '^A\\d' },
+    { name: 'Reno Series', category: 'HP', pattern: '^Reno\\s?\\d' },
+    { name: 'Find Series', category: 'HP', pattern: '^Find ' },
+    { name: 'Pad', category: 'IoT', pattern: '^Pad' },
+    { name: 'Watch Series', category: 'IoT', pattern: '^(Watch|Band)' },
+    { name: 'Enco', category: 'IoT', pattern: '^Enco' },
+  ];
+  const areas = [{ id: 'a1', name: 'PKY 1' }];
+  const row = (goods: string, cat: string, emp = 'BUDI', pos = 'Promoter', area = 'PKY 1') => ({
+    CSC_Goods_Version: goods, Warehouse_Sales_Org_L9: area, 'Warehouse/Store_Name': 'ID-SMQ-SMQ-ERAFONE P.RAYA 03',
+    CSC_Category_L1: cat, Verification_Time: '2026-11-30 21:50:27', Employee_Name: emp, Position_Name: pos,
+  });
+  it('mengenali header', () => {
+    expect(isReportHarian(['CSC_Goods_Version', 'Warehouse_Sales_Org_L9'])).toBe(true);
+    expect(isVerificationHeaders(['Sales Region', 'Verification Time', 'Marketing Name'])).toBe(true);
+  });
+  it('menghitung HP/IoT, keluarkan scan sistem & Sales Support, abaikan aksesoris', () => {
+    const r = parseVerification([
+      row('A6x 4+64', 'mobile phone'),
+      row('RENO15 F 8+256', 'mobile phone'),
+      row('OPPO ENCO BUDS2', 'audio'),
+      row('OPPO SMARTBAND', 'wearables'),
+      row('PAD AIR 4+64', 'tablet'),
+      row('Protective Case Smart Cover', 'tablet'),
+      row('RENO 16 X BABY MONSTER ACC', 'third-party products'),
+      row('OPPO CARE', 'Self-collected'),
+      row('A6c 4+64', 'mobile phone', 'SYSTEM 24 HR AUTO SOLD', 'IT Specialist'),
+      row('RENO15 F 8+256 (DEMO)', 'mobile phone', 'NAOMI', 'Sales Support Specialist'),
+      row('A6c 4+64', 'mobile phone', 'HERI', 'Sales Executive'),
+    ], { areas, aliases: [], series, excludePattern: 'case|cover' });
+    const m = r.months['2026-11'];
+    expect(m.hp).toBe(3);
+    expect(m.iot).toBe(3);
+    expect(r.notCountedQty).toBe(3);
+    expect(r.excluded['Scan otomatis SYSTEM 24 HR AUTO SOLD']).toBe(1);
+    expect(r.excluded['Unit demo yang discan Sales Support']).toBe(1);
+    expect(r.execs.a1).toEqual({ HERI: 1 });
+    expect(m.rows.find((x) => x.series === 'Watch Series')?.store).toBe('ERAFONE P.RAYA 03');
   });
 });
