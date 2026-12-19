@@ -1,3 +1,4 @@
+import { requireViewer } from '@/lib/viewer';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ExportButton } from '@/components/ExportButton';
@@ -15,6 +16,7 @@ export const dynamic = 'force-dynamic';
 export default async function TrainerPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ periode?: string }> }) {
   if (!isConfigured()) return <SetupNeeded reason="env" />;
   const [{ id }, sp] = await Promise.all([params, searchParams]);
+  await requireViewer(`/trainer/${id}`);
   const d = await loadDashboard(sp.periode);
   const t = d.trainers.find((x) => x.id === id);
   if (!t) notFound();

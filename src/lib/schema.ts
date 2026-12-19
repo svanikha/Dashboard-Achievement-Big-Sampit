@@ -1,7 +1,7 @@
 /* Skema database. Dijalankan otomatis (idempoten) saat aplikasi pertama kali tersambung ke database,
    jadi tidak ada SQL yang perlu dijalankan manual. Tambahkan perubahan baru di akhir sebagai langkah baru. */
 
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 export const SCHEMA_SQL = /* sql */ `
 create extension if not exists pgcrypto;
@@ -165,6 +165,10 @@ create or replace view v_sales as
 drop view if exists v_promoters;
 create view v_promoters as
   select p.* from promoters p join uploads u on u.id = p.upload_id where u.status = 'aktif';
+
+-- v4: password login sales & trainer (hash, diatur admin) dan catatan login mereka.
+create table if not exists app_secrets (key text primary key, value text not null, updated_at timestamptz not null default now());
+create table if not exists viewer_logins (name text not null, at timestamptz not null default now());
 
 create table if not exists schema_meta (id int primary key default 1, version int not null);
 `;

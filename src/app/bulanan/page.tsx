@@ -1,3 +1,4 @@
+import { requireViewer } from '@/lib/viewer';
 import { AreaPicker, resolvePick } from '@/components/AreaPicker';
 import { ComparisonDetail } from '@/components/ComparisonDetail';
 import { PageShell, SetupNeeded, SiteHeader } from '@/components/SiteHeader';
@@ -15,6 +16,7 @@ type SP = Promise<{ bulan?: string; banding?: string; trainer?: string; area?: s
 
 export default async function BulananPage({ searchParams }: { searchParams: SP }) {
   if (!isConfigured()) return <SetupNeeded reason="env" />;
+  await requireViewer('/bulanan');
   const sp = await searchParams;
   const today = jakartaToday();
   const pickPeriod = isValidPeriod(sp.bulan) ? sp.bulan : today.period;

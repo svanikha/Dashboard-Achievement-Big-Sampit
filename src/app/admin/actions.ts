@@ -3,7 +3,8 @@
 import { revalidatePath, updateTag } from 'next/cache';
 import { DATA_TAG } from '@/lib/cached';
 import { z } from 'zod';
-import { requireAdmin } from '@/lib/auth';
+import { audit, hashPassword, requireAdmin } from '@/lib/auth';
+import { VIEWER_TAG } from '@/lib/viewer';
 import { q, tx } from '@/lib/db';
 import { norm } from '@/lib/parse';
 
@@ -304,4 +305,28 @@ export async function saveSettings(v: z.infer<typeof settingsFields>): Promise<R
       [s.time_gone_mode, s.time_gone_manual, s.day_basis, s.score_cap, s.hide_non_trainer, s.exclude_pattern]);
     return 'Pengaturan tersimpan.';
   });
+}
+
+/* ---------- Login sales & trainer (password bersama) ---------- */
+
+export async function setViewerPassword(password: string): Promise<Result> {
+  const me = await requireAdmin();
+  const pw = String(password ?? '');
+  if (pw.length < 6) return { error: 'Password minimal 6 karakter.' };
+  if (pw.length > 100) return { error: 'Password terlalu panjang.' };
+  await q(`insert into app_secrets (key, value) values ('viewer_password', $1)
+           on conflict (key) do update set value = excluded.value, updated_at = now()`, [await hashPassword(pw)]);
+  await audit(me, 'atur password login sales & trainer', '-');
+  updateTag(VIEWER_TAG);
+  revalidatePath('/', 'layout');
+  return { ok: 'Password tersimpan. Dashboard sekarang hanya bisa dibuka setelah login. Semua yang login sebelumnya perlu login ulang.' };
+}
+
+export async function clearViewerPassword(): Promise<Result> {
+  const me = await requireAdmin();
+  await q(`delete from app_secrets where key = 'viewer_password'`);
+  await audit(me, 'matikan login sales & trainer', '-');
+  updateTag(VIEWER_TAG);
+  revalidatePath('/', 'layout');
+  return { ok: 'Login dimatikan. Dashboard terbuka untuk siapa saja yang punya link.' };
 }
