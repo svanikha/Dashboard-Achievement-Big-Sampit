@@ -35,14 +35,14 @@ export default async function TrainerPage({ params, searchParams }: { params: Pr
         <p className="m-0 text-lg text-ink2">Area yang dipegang: {areas.map((a, i) => <span key={a.id}>{i > 0 && ', '}<Link href={`/area?periode=${d.period}&area=${a.id}`}>{a.name}</Link></span>)}</p>
       </section>
 
-      <div className="flex flex-wrap gap-3.5">
+      <div className="grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap sm:gap-3.5">
         {d.kpis.map((k) => {
           const s = kpiSummary(d, k, t.areaIds);
           return (
-            <div key={k.id} className="flex flex-[1_1_220px] flex-col gap-1 rounded-[20px] border-2 border-blue-soft bg-white/95 px-4 py-3.5">
-              <div className="flex justify-between gap-2"><span className="text-sm font-extrabold text-blue-dark">{k.name}</span><EstBadge est={s.est} /></div>
-              <span className="text-3xl font-extrabold leading-tight">{pct(s.ach, 1)}</span>
-              <span className="text-xs text-ink2">Aktual {fmtValue(s.actual, k.unit)} / target {s.target ? fmtValue(s.target, k.unit) : '–'}</span>
+            <div key={k.id} className="flex min-w-0 flex-[1_1_220px] flex-col gap-1 rounded-[18px] border-2 border-blue-soft bg-white/95 px-3 py-3 sm:rounded-[20px] sm:px-4 sm:py-3.5">
+              <div className="flex flex-wrap justify-between gap-1 sm:gap-2"><span className="text-[13px] font-extrabold leading-tight text-blue-dark sm:text-sm">{k.name}</span><EstBadge est={s.est} /></div>
+              <span className="text-2xl font-extrabold leading-tight sm:text-3xl">{pct(s.ach, 1)}</span>
+              <span className="text-[11px] leading-snug text-ink2 sm:text-xs">Aktual {fmtValue(s.actual, k.unit)} / target {s.target ? fmtValue(s.target, k.unit) : '–'}</span>
             </div>
           );
         })}
@@ -55,28 +55,30 @@ export default async function TrainerPage({ params, searchParams }: { params: Pr
           <Panel key={k.id} id={pid}>
             <PanelTitle title={k.name} right={<ExportButton target={pid} filename={`${t.name}-${k.code}-${d.period}`} />} />
             <div className="overflow-x-auto">
-              <table className="t min-w-[760px]">
-                <thead><tr><th className="text-left">Area</th><th className="text-left">Sales</th><th className="num">PC</th><th className="num">Target</th><th className="num">Aktual</th><th className="text-center">Ach %</th><th className="num !text-brown">Est. Aktual</th><th className="text-center !text-brown">Est. Ach %</th><th className="num">Kontribusi aktual</th><th className="num">Porsi target</th></tr></thead>
+              <table className="t sm:min-w-[760px]">
+                <thead><tr><th className="text-left">Area</th><th className="mh text-left">Sales</th><th className="mh num">PC</th><th className="mh num">Target</th><th className="mh num">Aktual</th><th className="text-center">Ach %</th><th className="mh num !text-brown">Est. Aktual</th><th className="text-center !text-brown">Est. Ach %</th><th className="num">Kontribusi aktual</th><th className="mh num">Porsi target</th></tr></thead>
                 <tbody>
                   {areas.map((a) => {
                     const tg = k.target[a.id] || 0, v = k.actual[a.id] || 0, x = ach(v, tg);
                     return (
                       <tr key={a.id}>
-                        <td className="font-bold"><Link href={`/area?periode=${d.period}&area=${a.id}`} className="text-ink no-underline">{a.name}</Link></td>
-                        <td>{a.salesName}</td>
-                        <td className="num">{d.pc[a.id] ?? '–'}</td>
-                        <td className="num">{tg ? fmtValue(tg, k.unit) : '–'}</td>
-                        <td className="num">{fmtValue(v, k.unit)}</td>
+                        <td className="font-bold"><Link href={`/area?periode=${d.period}&area=${a.id}`} className="text-ink no-underline">{a.name}</Link>
+                          <span className="ms block text-[11px] font-medium text-muted">{a.salesName}</span>
+                          <span className="ms block text-[11px] font-medium text-ink2">{fmtValue(v, k.unit)} / {tg ? fmtValue(tg, k.unit) : '–'} · PC {d.pc[a.id] ?? '–'}</span></td>
+                        <td className="mh">{a.salesName}</td>
+                        <td className="mh num">{d.pc[a.id] ?? '–'}</td>
+                        <td className="mh num">{tg ? fmtValue(tg, k.unit) : '–'}</td>
+                        <td className="mh num">{fmtValue(v, k.unit)}</td>
                         <td className="text-center font-extrabold">{x == null ? <span className="text-xs font-normal text-muted">Target belum diisi</span> : pct(x)}</td>
-                        <td className="num text-muted">{fmtValue(estActual(v, d.timeGone), k.unit)}</td>
+                        <td className="mh num text-muted">{fmtValue(estActual(v, d.timeGone), k.unit)}</td>
                         <td className="text-center"><EstBadge est={estAch(x, d.timeGone)} prefix="" /></td>
                         <td className="num">{tot.actual ? pct(v / tot.actual) : '–'}</td>
-                        <td className="num text-muted">{tot.target ? pct(tg / tot.target) : '–'}</td>
+                        <td className="mh num text-muted">{tot.target ? pct(tg / tot.target) : '–'}</td>
                       </tr>
                     );
                   })}
                 </tbody>
-                <tfoot><tr><td>Total {t.name}</td><td /><td className="num">{areas.reduce((n, a) => n + (d.pc[a.id] ?? 0), 0) || '–'}</td><td className="num">{fmtValue(tot.target, k.unit)}</td><td className="num">{fmtValue(tot.actual, k.unit)}</td><td className="text-center">{pct(tot.ach, 1)}</td><td className="num">{fmtValue(tot.estActual, k.unit)}</td><td className="text-center">{pct(tot.est)}</td><td className="num">100%</td><td className="num">100%</td></tr></tfoot>
+                <tfoot><tr><td>Total<span className="ms block text-[11px] font-medium">{fmtValue(tot.actual, k.unit)} / {fmtValue(tot.target, k.unit)}</span></td><td className="mh" /><td className="mh num">{areas.reduce((n, a) => n + (d.pc[a.id] ?? 0), 0) || '–'}</td><td className="mh num">{fmtValue(tot.target, k.unit)}</td><td className="mh num">{fmtValue(tot.actual, k.unit)}</td><td className="text-center">{pct(tot.ach, 1)}</td><td className="mh num">{fmtValue(tot.estActual, k.unit)}</td><td className="text-center">{pct(tot.est)}</td><td className="num">100%</td><td className="mh num">100%</td></tr></tfoot>
               </table>
             </div>
           </Panel>

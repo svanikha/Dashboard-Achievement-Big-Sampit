@@ -1,4 +1,5 @@
 import { Chip } from './ui';
+import { PickSelect } from './PickSelect';
 import type { AreaInfo, TrainerInfo } from '@/lib/types';
 
 export type Pick = { trainer: TrainerInfo | null; area: AreaInfo | null; areaIds: string[]; title: string };
@@ -16,7 +17,15 @@ export function resolvePick(areas: AreaInfo[], trainers: TrainerInfo[], trainerI
 export function AreaPicker({ areas, trainers, pick, href }: { areas: AreaInfo[]; trainers: TrainerInfo[]; pick: Pick; href: (q: { trainer?: string; area?: string }) => string }) {
   const visible = pick.trainer ? areas.filter((a) => pick.trainer!.areaIds.includes(a.id)) : areas;
   return (
-    <div className="no-print flex flex-col gap-2.5 rounded-[22px] border border-line2 bg-white/85 px-4 py-4">
+    <>
+    {/* HP: dua dropdown kecil */}
+    <div className="no-print grid grid-cols-2 gap-2.5 sm:hidden">
+      <PickSelect label="Trainer" value={pick.trainer ? href({ trainer: pick.trainer.id }) : href({})}
+        options={[{ value: href({}), label: 'Semua trainer' }, ...trainers.map((t) => ({ value: href({ trainer: t.id }), label: t.name }))]} />
+      <PickSelect label="Area" value={pick.area ? href({ trainer: pick.trainer?.id, area: pick.area.id }) : href({ trainer: pick.trainer?.id })}
+        options={[{ value: href({ trainer: pick.trainer?.id }), label: 'Semua area' }, ...visible.map((a) => ({ value: href({ trainer: pick.trainer?.id, area: a.id }), label: a.name }))]} />
+    </div>
+    <div className="no-print hidden flex-col gap-2.5 rounded-[22px] border border-line2 bg-white/85 px-4 py-4 sm:flex">
       <div className="flex flex-wrap items-center gap-2">
         <span className="w-[70px] text-[13px] font-bold text-brown">Trainer</span>
         <Chip href={href({})} active={!pick.trainer}>Semua</Chip>
@@ -28,5 +37,6 @@ export function AreaPicker({ areas, trainers, pick, href }: { areas: AreaInfo[];
         {visible.map((a) => <Chip key={a.id} href={href({ trainer: pick.trainer?.id, area: a.id })} active={pick.area?.id === a.id}>{a.name}</Chip>)}
       </div>
     </div>
+    </>
   );
 }

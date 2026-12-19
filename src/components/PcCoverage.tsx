@@ -5,6 +5,8 @@ import { PC_BUCKETS } from '@/lib/data';
 import type { Dashboard } from '@/lib/types';
 
 /** Coverage Sell-Out PC: jumlah promoter per area menurut unit HP yang di-scan bulan ini. */
+const PC_SHORT = ['0', '<5', '<10', '11-15', '16-29', '30+'];
+
 export function PcCoverage({ d, areaIds, totalLabel = 'SAMPIT BIG', id = 'pc-coverage' }: { d: Dashboard; areaIds?: string[]; totalLabel?: string; id?: string }) {
   const areas = d.areas.filter((a) => !areaIds || areaIds.includes(a.id));
   const empty = [0, 0, 0, 0, 0, 0];
@@ -20,25 +22,25 @@ export function PcCoverage({ d, areaIds, totalLabel = 'SAMPIT BIG', id = 'pc-cov
         <p className="m-0 text-sm text-muted">Belum ada data promoter bulan ini. Data PC terisi setelah file Sell Out (Verification Data / REPORT HARIAN) di-upload.</p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="t min-w-[720px]">
+          <table className="t sm:min-w-[720px]">
             <thead><tr>
-              <th className="text-left">Region</th><th className="text-left">Sales</th><th className="num">PC</th>
-              {PC_BUCKETS.map((b) => <th key={b} className="num">{b}</th>)}
+              <th className="text-left">Region</th><th className="mh text-left">Sales</th><th className="num">PC</th>
+              {PC_BUCKETS.map((b, i) => <th key={b} className="num"><span className="mh">{b}</span><span className="ms">{PC_SHORT[i]}</span></th>)}
             </tr></thead>
             <tbody>
               {areas.map((a) => (
                 <tr key={a.id}>
                   <td className="font-bold"><Link href={`/area?periode=${d.period}&area=${a.id}`} className="text-ink no-underline">{a.name}</Link></td>
-                  <td>{a.salesName || '–'}</td>
+                  <td className="mh">{a.salesName || '–'}</td>
                   <td className="num font-extrabold">{d.pc[a.id] ?? '–'}</td>
                   {(d.pcBuckets[a.id] ?? empty).map(cell)}
                 </tr>
               ))}
             </tbody>
             <tfoot><tr>
-              <td className="font-extrabold">{totalLabel}</td><td />
+              <td className="font-extrabold">{totalLabel}</td><td className="mh" />
               <td className="num">{totalPc}</td>
-              {total.map((v, i) => <td key={i} className="num">{v} <span className="text-[11px] font-normal opacity-75">({Math.round((v / totalPc) * 100)}%)</span></td>)}
+              {total.map((v, i) => <td key={i} className="num">{v} <span className="mh text-[11px] font-normal opacity-75">({Math.round((v / totalPc) * 100)}%)</span></td>)}
             </tr></tfoot>
           </table>
         </div>

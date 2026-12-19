@@ -44,6 +44,14 @@
 .t.compact { font-size: 13px; }
 .t.compact th, .t.compact td { padding: 7px 10px; }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
+/* HP: tabel lebih rapat; .mh = sembunyikan di HP, .ms = hanya tampil di HP (tanpa geser ke kanan) */
+@media (max-width: 639.98px) {
+  .t, .t.compact { font-size: 12px; }
+  .t th, .t td, .t.compact th, .t.compact td { padding: 7px 4px; }
+  .t thead th { white-space: normal; line-height: 1.15; }
+  .mh { display: none !important; }
+}
+@media (min-width: 640px) { .ms { display: none !important; } }
 
 .input {
   min-height: 40px; padding: 0 12px; border-radius: 12px; border: 2px solid var(--color-blue-soft);
