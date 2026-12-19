@@ -56,3 +56,21 @@ export async function requireViewer(next = '/') {
   if (!v.open && !v.name) redirect(`/masuk?next=${encodeURIComponent(next)}`);
   return v;
 }
+
+/** Akun lihat tambahan (manajemen, PIC, dll.) yang diatur admin, satu nama per baris. Disimpan di database, bukan di repo. */
+export async function extraViewers(): Promise<string[]> {
+  const row = await q1<{ value: string }>(`select value from app_secrets where key = 'viewer_extra'`).catch(() => null);
+  return parseViewerList(row?.value ?? '');
+}
+
+export function parseViewerList(text: string): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of String(text ?? '').split(/\r?\n/)) {
+    const n = raw.replace(/\s+/g, ' ').trim().slice(0, 120);
+    if (!n || seen.has(n.toUpperCase())) continue;
+    seen.add(n.toUpperCase());
+    out.push(n);
+  }
+  return out.slice(0, 200);
+}
