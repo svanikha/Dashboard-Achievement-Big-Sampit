@@ -1,6 +1,6 @@
 import 'server-only';
 import { unstable_cache } from 'next/cache';
-import { loadAreas, loadComparison, loadDashboard, loadMonthlyTrend, loadPromoters } from './data';
+import { loadAreas, loadComparison, loadDashboard, loadMonthlyTrend, loadPromoterDetail, loadPromoters } from './data';
 
 /**
  * Data halaman publik disimpan di cache Vercel supaya pindah periode/KPI/area terasa instan
@@ -15,3 +15,4 @@ export const cachedComparison = unstable_cache(loadComparison, ['comparison'], o
 export const cachedMonthlyTrend = unstable_cache(loadMonthlyTrend, ['monthly-trend'], opts);
 export const cachedAreas = unstable_cache((period: string) => loadAreas(period), ['areas'], opts);
 export const cachedPromoters = unstable_cache(loadPromoters, ['promoters'], opts);
+export const cachedPromoterDetail = unstable_cache(loadPromoterDetail, ['promoter-detail'], opts);

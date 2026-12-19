@@ -2,7 +2,7 @@
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Panel, PanelTitle } from '@/components/ui';
-import { abortUpload, addAlias as addAliasAction, appendDailyRows, beginVerificationUpload, finishVerificationUpload, rollbackUpload, saveRekap as saveRekapAction } from '../actions';
+import { abortUpload, addAlias as addAliasAction, appendDailyRows, appendPromoterDays, beginVerificationUpload, finishVerificationUpload, rollbackUpload, saveRekap as saveRekapAction } from '../actions';
 import { isKnownHeaders, isPreorder, isSellIn, isVerificationHeaders, parsePreorder, parseSellIn, preorderKey, parseRekap, parseVerification, type PreorderResult, type SellInResult, type AliasRef, type AreaRef, type RekapResult, type SeriesRule, type VerificationResult } from '@/lib/parse';
 import { fmtDateTime, fmtValue, monthName, monthShortYear, nf } from '@/lib/format';
 import { daysInMonth } from '@/lib/calc';
@@ -213,6 +213,11 @@ function Uploader(p: Props & { onAlias: (t: string, a: string) => Promise<void>;
         for (let i = 0; i < m.rows.length; i += 2000) {
           setBusy(`Menyimpan ${monthName(m.period)}… ${Math.min(100, Math.round(((i + 2000) / m.rows.length) * 100))}%`);
           const r = await appendDailyRows(id, m.rows.slice(i, i + 2000));
+          if (r.error) throw new Error(r.error);
+        }
+        for (let i = 0; i < m.promoterDays.length; i += 2000) {
+          setBusy(`Menyimpan detail promoter ${monthName(m.period)}… ${Math.min(100, Math.round(((i + 2000) / m.promoterDays.length) * 100))}%`);
+          const r = await appendPromoterDays(id, m.promoterDays.slice(i, i + 2000));
           if (r.error) throw new Error(r.error);
         }
       }

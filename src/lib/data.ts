@@ -1,6 +1,6 @@
 import 'server-only';
 import { q, q1 } from './db';
-import { daysInMonth, NON_TRAINER, timeGone } from './calc';
+import { daysInMonth, NON_TRAINER, prevPeriod, timeGone } from './calc';
 import { jakartaToday } from './format';
 import type { AreaInfo, Dashboard, KpiData, Settings, TrainerInfo } from './types';
 
@@ -202,4 +202,57 @@ export async function loadPromoters(period: string, areaIds: string[]): Promise<
   }
   const rows = [...byKey.values()].sort((a, b) => b.hp - a.hp || b.iot - a.iot || a.name.localeCompare(b.name));
   return { series, rows };
+}
+
+export type PromoterModel = { model: string; series: string; category: 'HP' | 'IoT'; qty: number };
+export type PromoterDetail = {
+  name: string; period: string; prev: string; lastDay: number; prevLastDay: number;
+  areaIds: string[]; store: string; series: SeriesInfo[];
+  models: PromoterModel[];
+  /** [hp, iot] per tanggal (indeks 0 = tanggal 1). */
+  daily: [number, number][]; prevDaily: [number, number][];
+  monthly: { period: string; HP: number; IoT: number }[];
+};
+
+/** Semua data satu promoter: tipe yang dijual bulan ini, harian bulan ini & bulan lalu, dan Jan–Des tahun ini. */
+export async function loadPromoterDetail(name: string, period: string): Promise<PromoterDetail> {
+  const prev = prevPeriod(period);
+  const year = period.slice(0, 4);
+  const [series, rows, monthly, last, prevLast, store] = await Promise.all([
+    loadSeries(),
+    q<{ period: string; area_id: string; day: number; model: string; series: string; category: 'HP' | 'IoT'; qty: number }>(
+      `select period, area_id, day, model, series, category, sum(qty)::float as qty from v_promoter_daily
+        where upper(name) = upper($1) and period = any($2::text[]) group by 1, 2, 3, 4, 5, 6`, [name, [period, prev]]),
+    q<{ period: string; category: string; qty: number }>(
+      `select period, category, sum(qty)::float as qty from v_promoter_daily
+        where upper(name) = upper($1) and period like $2 group by 1, 2`, [name, `${year}-%`]),
+    lastDayOf(period),
+    lastDayOf(prev),
+    q1<{ store: string }>(`select store from v_promoters where upper(name) = upper($1) and period = $2 and store <> '' order by units + iot desc limit 1`, [name, period]),
+  ]);
+  const daily = Array.from({ length: daysInMonth(period) }, () => [0, 0] as [number, number]);
+  const prevDaily = Array.from({ length: daysInMonth(prev) }, () => [0, 0] as [number, number]);
+  const byModel = new Map<string, PromoterModel>();
+  const areaIds = new Set<string>();
+  for (const r of rows) {
+    const qty = Number(r.qty);
+    const arr = r.period === period ? daily : prevDaily;
+    if (arr[r.day - 1]) arr[r.day - 1][r.category === 'HP' ? 0 : 1] += qty;
+    if (r.period !== period) continue;
+    areaIds.add(r.area_id);
+    const m = byModel.get(r.model) ?? { model: r.model, series: r.series, category: r.category, qty: 0 };
+    m.qty += qty;
+    byModel.set(r.model, m);
+  }
+  const order = new Map(series.map((s, i) => [s.name, (s.category === 'HP' ? 0 : 100) + i]));
+  const models = [...byModel.values()].sort((a, b) => (order.get(a.series) ?? 999) - (order.get(b.series) ?? 999) || a.model.localeCompare(b.model, 'id', { numeric: true }));
+  const months = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`);
+  return {
+    name, period, prev, lastDay: last.lastDay, prevLastDay: prevLast.lastDay, areaIds: [...areaIds], store: store?.store ?? '', series, models, daily, prevDaily,
+    monthly: months.map((p) => ({
+      period: p,
+      HP: monthly.filter((m) => m.period === p && m.category === 'HP').reduce((s, m) => s + Number(m.qty), 0),
+      IoT: monthly.filter((m) => m.period === p && m.category === 'IoT').reduce((s, m) => s + Number(m.qty), 0),
+    })),
+  };
 }
