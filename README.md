@@ -48,6 +48,8 @@ File diparsing di browser admin, lalu hanya ringkasan per hari/area/seri/toko ya
 5. Nama sales dan trainer: menu **Area & Sales → Isi cepat**, tempel baris `Area | Sales | Trainer` (daftar nama dikirim terpisah, tidak disimpan di repo supaya nama karyawan tidak ikut publik).
 6. Tambahkan domain sendiri di Vercel → Settings → Domains.
 
+**Lupa password Admin Utama:** isi `ADMIN_PASSWORD` baru dan `ADMIN_RESET=ya` di Environment Variables, Redeploy, login dengan pasangan itu (lalu ganti password), kemudian hapus `ADMIN_RESET` dan Redeploy lagi.
+
 ## Pengembangan
 
 ```bash
