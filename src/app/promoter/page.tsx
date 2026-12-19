@@ -7,8 +7,9 @@ import { PageShell, SetupNeeded, SiteHeader } from '@/components/SiteHeader';
 import { Badge, Panel, PanelTitle } from '@/components/ui';
 import { cachedDashboard as loadDashboard, cachedPromoterDetail as loadPromoterDetail } from '@/lib/cached';
 import type { PromoterModel } from '@/lib/data';
+import { estActual } from '@/lib/calc';
 import { isConfigured } from '@/lib/db';
-import { monthName, monthShort, nf } from '@/lib/format';
+import { monthName, monthShort, nf, pct } from '@/lib/format';
 import { requireViewer } from '@/lib/viewer';
 
 export const dynamic = 'force-dynamic';
@@ -69,6 +70,8 @@ export default async function PromoterPage({ searchParams }: { searchParams: SP 
   let longest = 0, run = 0, longestEnd = 0;
   days.forEach((v, i) => { if (v[0] + v[1] === 0) { run++; if (run > longest) { longest = run; longestEnd = i + 1; } } else run = 0; });
   const curRun = run;
+  const est = (n: number) => nf(Math.round(estActual(n, d.timeGone)));
+  const ongoing = d.timeGone < 1;
 
   const bySeries = (cat: 'HP' | 'IoT') => p.series.filter((s) => s.category === cat)
     .map((s, i) => ({ name: s.name, color: PALETTE[cat][i % 4], qty: p.models.filter((m) => m.series === s.name).reduce((a, m) => a + m.qty, 0) }));
@@ -81,6 +84,7 @@ export default async function PromoterPage({ searchParams }: { searchParams: SP 
         <div className="flex flex-wrap gap-2.5">
           <Badge>Promoter (PC) · {monthName(d.period)}</Badge>
           {p.lastDay > 0 && <Badge tone="brown">Data s/d {p.lastDay} {monthShort(d.period)}</Badge>}
+          {ongoing && <Badge>Time Gone {pct(d.timeGone)}</Badge>}
         </div>
         <h1 className="m-0 text-3xl font-extrabold leading-[1.05] tracking-tight text-blue-dark sm:text-[48px]">{p.name}</h1>
         <p className="m-0 text-base text-ink2 sm:text-lg">
@@ -91,14 +95,15 @@ export default async function PromoterPage({ searchParams }: { searchParams: SP 
 
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3.5">
         {[
-          { k: 'Total HP', v: nf(hp), s: `${sellDays} hari ada jualan`, c: 'text-blue-dark' },
-          { k: 'Total IoT', v: nf(iot), s: `HP + IoT ${nf(hp + iot)} unit`, c: 'text-brown' },
+          { k: 'Total HP', v: nf(hp), e: ongoing ? est(hp) : null, s: `${sellDays} hari ada jualan`, c: 'text-blue-dark' },
+          { k: 'Total IoT', v: nf(iot), e: ongoing ? est(iot) : null, s: `HP + IoT ${nf(hp + iot)} unit`, c: 'text-brown' },
           { k: 'Hari nosell', v: `${nosell}`, s: `dari ${p.lastDay} hari`, c: nosell ? 'text-[#D64545]' : 'text-blue-dark' },
           { k: 'Nosell terlama', v: `${longest} hari`, s: longest ? `berturut-turut, s/d tgl ${longestEnd}${curRun ? ` · sekarang ${curRun} hari` : ''}` : 'tidak pernah nosell', c: longest ? 'text-[#D64545]' : 'text-blue-dark' },
         ].map((x) => (
           <div key={x.k} className="flex min-w-0 flex-col gap-0.5 rounded-[18px] border-2 border-blue-soft bg-white/95 px-3 py-3 sm:px-4">
             <span className="text-[13px] font-extrabold text-blue-dark">{x.k}</span>
             <span className={`text-2xl font-extrabold leading-tight sm:text-3xl ${x.c}`}>{x.v}</span>
+            {'e' in x && x.e != null && <span className="text-xs font-extrabold text-brown sm:text-sm">Est. akhir bulan {x.e}</span>}
             <span className="text-[11px] leading-snug text-ink2 sm:text-xs">{x.s}</span>
           </div>
         ))}
@@ -139,6 +144,31 @@ export default async function PromoterPage({ searchParams }: { searchParams: SP 
           <ModelTable list={p.models.filter((m) => m.category === 'HP')} total={hp} cat="HP" />
           <ModelTable list={p.models.filter((m) => m.category === 'IoT')} total={iot} cat="IoT" />
         </div>
+      </Panel>
+
+      <Panel id="promoter-po">
+        <PanelTitle title={p.po.length === 1 ? `Detail ${p.po[0].kpi}` : 'Detail PO'} right={<ExportButton target="promoter-po" filename={`po-${p.name}-${d.period}`} />} />
+        {p.po.length === 0 ? (
+          <p className="m-0 text-sm text-muted">Belum ada PO atas nama promoter ini di {monthName(d.period)}. Data terisi dari file pre-order (Booking Order) yang di-upload.</p>
+        ) : (
+          <div className="grid gap-4 sm:grid-cols-2">
+            {p.po.map((g) => (
+              <div key={g.kpi} className="flex flex-col gap-2">
+                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                  <span className="text-sm font-extrabold text-ink">{g.kpi}</span>
+                  <span className="text-2xl font-extrabold text-blue-dark">{nf(g.total)} PO</span>
+                  <span className="text-xs text-ink2">{nf(g.picked)} sudah diambil · {nf(g.total - g.picked)} belum</span>
+                </div>
+                <table className="t compact">
+                  <thead><tr><th className="text-left">Tipe</th><th className="num">PO</th><th className="num">Sudah diambil</th><th className="num">Porsi</th></tr></thead>
+                  <tbody>{g.models.map((m) => <tr key={m.model}><td className="font-bold">{m.model}</td><td className="num font-extrabold">{nf(m.qty)}</td><td className="num">{nf(m.picked)}</td><td className="num text-muted">{pctOf(m.qty, g.total)}%</td></tr>)}</tbody>
+                  <tfoot><tr><td>Total</td><td className="num">{nf(g.total)}</td><td className="num">{nf(g.picked)}</td><td className="num">100%</td></tr></tfoot>
+                </table>
+              </div>
+            ))}
+          </div>
+        )}
+        <p className="mb-0 mt-3 text-xs text-muted">PO yang dibatalkan tidak dihitung.</p>
       </Panel>
 
       <Panel id="promoter-monthly">

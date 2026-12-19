@@ -147,6 +147,15 @@ describe('pre-order', () => {
     expect(r.unknownAreas).toEqual(['KAPUAS']);
     expect(r.otherActivities).toEqual({ '(ID) PRE ORDER WATCH 5': 1 });
   });
+  it('mencatat PO per karyawan per tipe, dengan yang sudah diambil', () => {
+    const p = (name: string, spu: string, status = 'Pending pick-up') => ({ ...b('(ID) PRE ORDER RENO17 SERIES', 'PKY 1', '2026-12-10 10:00:00', status), 'Employee Name': name, 'Employee Position': 'Promoter', 'Booking SPU Name': spu });
+    const r = parsePreorder([
+      p('SITI', 'OPPO Reno17 F 5G'), p('siti ', 'OPPO Reno17 F 5G', 'Picked up'), p('SITI', 'OPPO Reno17 5G'), p('SITI', 'OPPO Reno17 5G', 'Cancelled'), p('BUDI', 'OPPO Reno17 5G'),
+    ], { areas, aliases: [], kpiName: 'PO Reno17' });
+    const siti = r.people.filter((x) => x.name.toUpperCase() === 'SITI').map((x) => [x.model, x.qty, x.picked]);
+    expect(siti).toEqual([['Reno17 F', 2, 1], ['Reno17', 1, 0]]);
+    expect(r.people.find((x) => x.name === 'BUDI')?.qty).toBe(1);
+  });
 });
 
 describe('PC (promoter)', () => {

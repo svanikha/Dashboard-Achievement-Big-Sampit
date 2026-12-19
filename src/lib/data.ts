@@ -213,13 +213,15 @@ export type PromoterDetail = {
   /** [hp, iot] per tanggal (indeks 0 = tanggal 1). */
   daily: [number, number][]; prevDaily: [number, number][];
   monthly: { period: string; HP: number; IoT: number }[];
+  /** Pre-order per KPI (mis. PO Reno17): per tipe, jumlah booking dan yang sudah diambil. */
+  po: { kpi: string; models: { model: string; qty: number; picked: number }[]; total: number; picked: number }[];
 };
 
 /** Semua data satu promoter: tipe yang dijual bulan ini, harian bulan ini & bulan lalu, dan Jan–Des tahun ini. */
 export async function loadPromoterDetail(name: string, period: string): Promise<PromoterDetail> {
   const prev = prevPeriod(period);
   const year = period.slice(0, 4);
-  const [series, rows, monthly, last, prevLast, store] = await Promise.all([
+  const [series, rows, monthly, last, prevLast, store, poRows] = await Promise.all([
     loadSeries(),
     q<{ period: string; area_id: string; day: number; model: string; series: string; category: 'HP' | 'IoT'; qty: number }>(
       `select period, area_id, day, model, series, category, sum(qty)::float as qty from v_promoter_daily
@@ -230,6 +232,9 @@ export async function loadPromoterDetail(name: string, period: string): Promise<
     lastDayOf(period),
     lastDayOf(prev),
     q1<{ store: string }>(`select store from v_promoters where upper(name) = upper($1) and period = $2 and store <> '' order by units + iot desc limit 1`, [name, period]),
+    q<{ kpi: string; model: string; qty: number; picked: number }>(
+      `select k.name as kpi, p.model, sum(p.qty)::float as qty, sum(p.picked)::float as picked from v_po_people p join kpis k on k.id = p.kpi_id
+        where upper(p.name) = upper($1) and p.period = $2 group by k.name, k.sort, p.model order by k.sort, k.name`, [name, period]).catch(() => []),
   ]);
   const daily = Array.from({ length: daysInMonth(period) }, () => [0, 0] as [number, number]);
   const prevDaily = Array.from({ length: daysInMonth(prev) }, () => [0, 0] as [number, number]);
@@ -250,6 +255,10 @@ export async function loadPromoterDetail(name: string, period: string): Promise<
   const months = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`);
   return {
     name, period, prev, lastDay: last.lastDay, prevLastDay: prevLast.lastDay, areaIds: [...areaIds], store: store?.store ?? '', series, models, daily, prevDaily,
+    po: [...new Set(poRows.map((r) => r.kpi))].map((kpi) => {
+      const ms = poRows.filter((r) => r.kpi === kpi).map((r) => ({ model: r.model, qty: Number(r.qty), picked: Number(r.picked) })).sort((a, b) => compareModels(a.model, b.model));
+      return { kpi, models: ms, total: ms.reduce((t, m) => t + m.qty, 0), picked: ms.reduce((t, m) => t + m.picked, 0) };
+    }),
     monthly: months.map((p) => ({
       period: p,
       HP: monthly.filter((m) => m.period === p && m.category === 'HP').reduce((s, m) => s + Number(m.qty), 0),

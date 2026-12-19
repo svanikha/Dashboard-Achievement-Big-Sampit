@@ -239,6 +239,7 @@ function Uploader(p: Props & { onAlias: (t: string, a: string) => Promise<void>;
     const res = await saveRekapAction({
       period, kpiId, fileName: loaded.file.name, asOf, mode, saveTargets,
       rows: r.rows.filter((x) => x.area_id).map((x) => ({ area_id: x.area_id!, actual: x.actual, target: x.target })),
+      people: 'people' in r ? r.people : undefined,
     });
     setBusy(null);
     if (res.error) return p.onError(`Gagal menyimpan: ${res.error}`);
