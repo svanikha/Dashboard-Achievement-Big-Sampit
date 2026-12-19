@@ -14,7 +14,7 @@ const g = globalThis as unknown as { __pool?: Pool; __schema?: Promise<void> };
 function pool(): Pool {
   if (!g.__pool) {
     const local = /localhost|127\.0\.0\.1/.test(DATABASE_URL);
-    g.__pool = new Pool({ connectionString: DATABASE_URL, max: 3, idleTimeoutMillis: 10_000, ssl: local ? undefined : { rejectUnauthorized: false } });
+    g.__pool = new Pool({ connectionString: DATABASE_URL, max: 3, idleTimeoutMillis: 10_000, connectionTimeoutMillis: 15_000, ssl: local ? undefined : { rejectUnauthorized: false } });
   }
   return g.__pool;
 }
@@ -22,7 +22,14 @@ function pool(): Pool {
 /** Membuat tabel dan data awal sekali per proses (aman dijalankan berulang). */
 export function ensureSchema(): Promise<void> {
   g.__schema ??= (async () => {
-    const c = await pool().connect();
+    let c: PoolClient;
+    try {
+      c = await pool().connect();
+    } catch (e) {
+      // Gagal tersambung (mis. database Neon baru bangun): jangan simpan kegagalan, coba lagi di permintaan berikutnya.
+      g.__schema = undefined;
+      throw e;
+    }
     try {
       await c.query('select pg_advisory_lock(727001)');
       const has = await c.query(`select to_regclass('public.schema_meta') is not null as ok`);
