@@ -1,3 +1,4 @@
+import { requireViewer } from '@/lib/viewer';
 import { AreaPicker, resolvePick } from '@/components/AreaPicker';
 import { ComparisonDetail } from '@/components/ComparisonDetail';
 import { PrintButton } from '@/components/ExportButton';
@@ -16,6 +17,7 @@ type SP = Promise<{ periode?: string; trainer?: string; area?: string }>;
 
 export default async function AreaPage({ searchParams }: { searchParams: SP }) {
   if (!isConfigured()) return <SetupNeeded reason="env" />;
+  await requireViewer('/area');
   const sp = await searchParams;
   const d = await loadDashboard(sp.periode);
   const pick = resolvePick(d.areas, d.trainers, sp.trainer, sp.area);

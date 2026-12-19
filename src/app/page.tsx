@@ -1,3 +1,5 @@
+import { redirect } from 'next/navigation';
+import { currentViewer } from '@/lib/viewer';
 import Link from 'next/link';
 import { Badge, Chip, Empty, EstBadge, Panel, PanelTitle } from '@/components/ui';
 import { ExportButton, PrintButton } from '@/components/ExportButton';
@@ -16,6 +18,13 @@ type SP = Promise<{ periode?: string; kpi?: string }>;
 export default async function Home({ searchParams }: { searchParams: SP }) {
   if (!isConfigured()) return <SetupNeeded reason="env" />;
   const sp = await searchParams;
+  let v: Awaited<ReturnType<typeof currentViewer>>;
+  try {
+    v = await currentViewer();
+  } catch (e) {
+    return <SetupNeeded reason="db" detail={(e as Error).message} />;
+  }
+  if (!v.open && !v.name) redirect('/masuk');
   let d: Dashboard;
   try {
     d = await loadDashboard(sp.periode);

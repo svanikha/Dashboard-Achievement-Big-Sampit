@@ -1,3 +1,4 @@
+import { ViewerChip } from './ViewerChip';
 import { Suspense, type ReactNode } from 'react';
 import { Brand, PillLink } from './ui';
 import { PeriodSelect } from './PeriodSelect';
@@ -14,6 +15,7 @@ export function SiteHeader({ period, periods, links = [], extra }: { period?: st
         )}
         {links.map((l) => <PillLink key={l.href} href={l.href}>{l.label}</PillLink>)}
         {extra}
+        <ViewerChip />
         <PillLink href="/admin" solid>ADMIN</PillLink>
       </div>
     </header>
