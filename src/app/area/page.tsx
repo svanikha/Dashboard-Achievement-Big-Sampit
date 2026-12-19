@@ -63,7 +63,7 @@ export default async function AreaPage({ searchParams }: { searchParams: SP }) {
       </div>
 
       <ComparisonDetail c={cmp} areaNames={areaNames} idPrefix="area" />
-      <PromoterRanking data={promoters} areaNames={areaNames} showArea={pick.areaIds.length > 1} period={d.period} />
+      <PromoterRanking data={promoters} areaNames={areaNames} showArea={pick.areaIds.length > 1} period={d.period} timeGone={d.timeGone} />
       <div className="no-print flex justify-end"><PrintButton /></div>
     </PageShell>
   );

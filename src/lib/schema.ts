@@ -1,7 +1,7 @@
 /* Skema database. Dijalankan otomatis (idempoten) saat aplikasi pertama kali tersambung ke database,
    jadi tidak ada SQL yang perlu dijalankan manual. Tambahkan perubahan baru di akhir sebagai langkah baru. */
 
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 6;
 
 export const SCHEMA_SQL = /* sql */ `
 create extension if not exists pgcrypto;
@@ -185,6 +185,22 @@ create table if not exists promoter_daily (
 create index if not exists promoter_daily_name_idx on promoter_daily(upper(name), period);
 create or replace view v_promoter_daily as
   select p.* from promoter_daily p join uploads u on u.id = p.upload_id where u.status = 'aktif';
+
+-- v6: pre-order per karyawan per tipe (Detail PO di halaman promoter).
+create table if not exists po_people (
+  upload_id uuid not null references uploads(id) on delete cascade,
+  period text not null,
+  kpi_id uuid not null references kpis(id) on delete cascade,
+  area_id uuid not null references areas(id) on delete cascade,
+  name text not null,
+  position text not null default '',
+  model text not null,
+  qty numeric not null default 0,
+  picked numeric not null default 0
+);
+create index if not exists po_people_name_idx on po_people(upper(name), period);
+create or replace view v_po_people as
+  select p.* from po_people p join uploads u on u.id = p.upload_id where u.status = 'aktif';
 
 create table if not exists schema_meta (id int primary key default 1, version int not null);
 `;
