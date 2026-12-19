@@ -15,6 +15,8 @@ export type VerificationResult = {
   notCounted: Record<string, number>;
   notCountedQty: number;
   execs: Record<string, Record<string, number>>;
+  /** Unit yang sengaja dikeluarkan (scan sistem otomatis, demo Sales Support), per alasan. */
+  excluded: Record<string, number>;
   skipped: number;
   used: number;
 };
@@ -58,6 +60,48 @@ export function makeAreaMatcher(areas: AreaRef[], aliases: AliasRef[]) {
   return (name: unknown) => map.get(norm(name));
 }
 
+/* ---------- Format REPORT HARIAN (1 baris per unit, kolom pakai garis bawah) ---------- */
+
+/** File mentah "REPORT HARIAN": Warehouse_Sales_Org_L9 = area, CSC_Goods_Version = model, CSC_Category_L1 = kategori. */
+export const isReportHarian = (headers: string[]) =>
+  headers.some((h) => norm(h) === 'WAREHOUSE_SALES_ORG_L9') && headers.some((h) => norm(h) === 'CSC_GOODS_VERSION');
+
+export const isVerificationHeaders = (headers: string[]) =>
+  isReportHarian(headers) || (headers.some((h) => /verification time/i.test(h)) && headers.some((h) => /marketing name/i.test(h)));
+
+const stripOppo = (s: string) => s.replace(/\u00a0/g, ' ').trim().replace(/^OPPO\s+/i, '');
+
+/** Nama model seragam supaya cocok dengan pola seri (A/Reno/Find, Enco, Pad, Watch, Band). null = bukan HP/IoT. */
+export function reportHarianModel(category: unknown, goods: unknown): string | null {
+  const cat = norm(category);
+  const g = String(goods ?? '').trim();
+  if (!g) return null;
+  if (cat === 'MOBILE PHONE') return g;
+  if (cat === 'AUDIO') {
+    const x = stripOppo(g);
+    if (/^ETI8/i.test(x)) return 'Enco Buds ' + x;
+    return /^enco/i.test(x) ? 'Enco ' + x.slice(4).trim() : 'Enco ' + x;
+  }
+  if (cat === 'TABLET') {
+    if (/case|cover/i.test(g)) return null;
+    const x = stripOppo(g);
+    return /^pad/i.test(x) ? 'Pad ' + x.slice(3).trim() : 'Pad ' + x;
+  }
+  if (cat === 'WEARABLES') {
+    const x = stripOppo(g);
+    if (/band/i.test(x)) return 'Band ' + x.replace(/smart\s*band/i, '').trim();
+    return /^watch/i.test(x) ? 'Watch ' + x.slice(5).trim() : 'Watch ' + x;
+  }
+  return null;
+}
+
+/** Aturan unit yang tidak dihitung sebagai penjualan. */
+export function exclusionReason(employee: unknown, position: unknown): string | null {
+  if (/SYSTEM 24 ?HR/.test(norm(employee))) return 'Scan otomatis SYSTEM 24 HR AUTO SOLD';
+  if (/SALES SUPPORT/.test(norm(position))) return 'Unit demo yang discan Sales Support';
+  return null;
+}
+
 function getter(row: Record<string, unknown>) {
   const keys = Object.keys(row);
   return (k: string) => {
@@ -79,8 +123,27 @@ export function parseVerification(
   const execs: Record<string, Record<string, number>> = {};
   let skipped = 0, used = 0, notCountedQty = 0;
 
+  const rh = rows.length > 0 && isReportHarian(Object.keys(rows[0]));
+  const excluded: Record<string, number> = {};
+
   for (const r of rows) {
-    const get = getter(r);
+    const raw = getter(r);
+    // Kedua format dibaca lewat nama kolom Verification Data.
+    const get = rh
+      ? (k: string) => {
+          switch (k) {
+            case 'Sales Region': return raw('Warehouse_Sales_Org_L9');
+            case 'Verification Time': return raw('Verification_Time');
+            case 'Store Name': return raw('Warehouse/Store_Name');
+            case 'Employee Name': return raw('Employee_Name');
+            case 'Position': return raw('Position_Name');
+            case 'Qty': return 1;
+            case 'Marketing Name': return reportHarianModel(raw('CSC_Category_L1'), raw('CSC_Goods_Version'))
+              ?? `[${String(raw('CSC_Category_L1') ?? '').trim() || '?'}] ${String(raw('CSC_Goods_Version') ?? '').trim()}`;
+            default: return raw(k);
+          }
+        }
+      : raw;
     if (norm(get('Indonesia')) === 'TOTAL') continue;
     const region = get('Sales Region');
     if (region == null || region === '') { skipped++; continue; }
@@ -96,6 +159,8 @@ export function parseVerification(
       notCounted[k] = (notCounted[k] || 0) + qty;
       continue;
     }
+    const why = exclusionReason(get('Employee Name'), get('Position'));
+    if (why) { excluded[why] = (excluded[why] || 0) + qty; continue; }
     const areaId = areaOf(region);
     if (!areaId) { const k = String(region).trim(); unknownAreas[k] = (unknownAreas[k] || 0) + qty; continue; }
     const period = `${dt.y}-${String(dt.m).padStart(2, '0')}`;
@@ -115,7 +180,7 @@ export function parseVerification(
   }
   const out: Record<string, MonthData> = {};
   for (const [k, { idx: _idx, ...m }] of Object.entries(months)) { void _idx; out[k] = m; }
-  return { months: out, unknownAreas, notCounted, notCountedQty, execs, skipped, used };
+  return { months: out, unknownAreas, notCounted, notCountedQty, execs, excluded, skipped, used };
 }
 
 /* ---------- File rekap (Region, Sales, Target, Qty/Aktual/Nilai) ---------- */
