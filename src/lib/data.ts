@@ -1,0 +1,167 @@
+import 'server-only';
+import { q, q1 } from './db';
+import { daysInMonth, NON_TRAINER, timeGone } from './calc';
+import { jakartaToday } from './format';
+import type { AreaInfo, Dashboard, KpiData, Settings, TrainerInfo } from './types';
+
+export const DEFAULT_SETTINGS: Settings = {
+  time_gone_mode: 'auto',
+  time_gone_manual: null,
+  day_basis: 'calendar',
+  score_cap: 1.5,
+  hide_non_trainer: false,
+  exclude_pattern: '',
+};
+
+export const isValidPeriod = (p: unknown): p is string => typeof p === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(p);
+
+/** Penugasan yang berlaku untuk periode: baris periode itu, atau periode terakhir sebelumnya. */
+export async function loadAreas(period: string, includeInactive = false): Promise<{ areas: AreaInfo[]; trainers: TrainerInfo[] }> {
+  const rows = await q<{ id: string; name: string; sort: number; sales_id: string | null; sales_name: string | null; trainer_id: string | null; trainer_name: string | null }>(
+    `select a.id, a.name, a.sort, x.sales_id, s.name as sales_name, x.trainer_id, t.name as trainer_name
+       from areas a
+       left join lateral (select sales_id, trainer_id from assignments where area_id = a.id and period <= $1 order by period desc limit 1) x on true
+       left join people s on s.id = x.sales_id
+       left join people t on t.id = x.trainer_id
+      where a.active or $2
+      order by a.sort, a.name`,
+    [period, includeInactive],
+  );
+  const areas: AreaInfo[] = rows.map((r) => ({
+    id: r.id, name: r.name, sort: r.sort,
+    salesId: r.sales_id, salesName: r.sales_name ?? '–',
+    trainerId: r.trainer_id, trainerName: r.trainer_name ?? NON_TRAINER,
+  }));
+  const tmap = new Map<string, TrainerInfo>();
+  for (const a of areas) {
+    const id = a.trainerId ?? 'non-trainer';
+    if (!tmap.has(id)) tmap.set(id, { id, name: a.trainerName, areaIds: [], nonTrainer: !a.trainerId });
+    tmap.get(id)!.areaIds.push(a.id);
+  }
+  const trainers = [...tmap.values()].sort((x, y) => Number(x.nonTrainer) - Number(y.nonTrainer) || x.name.localeCompare(y.name, 'id'));
+  return { areas, trainers };
+}
+
+export async function loadSettings(): Promise<Settings> {
+  const s = await q1<Settings>('select * from settings where id = 1');
+  return { ...DEFAULT_SETTINGS, ...(s ?? {}) };
+}
+
+/** Daftar periode yang punya data atau target, terbaru dulu, ditambah bulan berjalan. */
+export async function loadPeriods(): Promise<string[]> {
+  const rows = await q<{ period: string }>(`select period from uploads where status = 'aktif' union select period from targets`);
+  const set = new Set<string>([jakartaToday().period, ...rows.map((r) => r.period)]);
+  return [...set].filter(isValidPeriod).sort().reverse();
+}
+
+export async function defaultPeriod(): Promise<string> {
+  const r = await q1<{ period: string | null }>(`select max(period) as period from uploads where status = 'aktif'`);
+  return r?.period ?? jakartaToday().period;
+}
+
+export async function lastDayOf(period: string): Promise<{ lastDay: number; hasData: boolean }> {
+  const r = await q1<{ so: number | null; man: number | null }>(
+    `select (select max(day) from v_sales where period = $1) as so,
+            (select max(as_of_day) from actuals where period = $1) as man`, [period]);
+  const d = Math.max(Number(r?.so ?? 0), Number(r?.man ?? 0));
+  if (d > 0) return { lastDay: d, hasData: true };
+  const today = jakartaToday();
+  if (period < today.period) return { lastDay: daysInMonth(period), hasData: false };
+  if (period === today.period) return { lastDay: Math.max(1, today.day - 1), hasData: false };
+  return { lastDay: 0, hasData: false };
+}
+
+export async function loadDashboard(requested?: string): Promise<Dashboard> {
+  const period = isValidPeriod(requested) ? requested : await defaultPeriod();
+  const [{ areas, trainers }, settings, periods, { lastDay, hasData }, kpiRows, targets, actuals, so, up] = await Promise.all([
+    loadAreas(period),
+    loadSettings(),
+    loadPeriods(),
+    lastDayOf(period),
+    q<Omit<KpiData, 'target' | 'actual'>>('select id, code, name, unit, source, weight from kpis where active order by sort, name'),
+    q<{ area_id: string; kpi_id: string; value: number }>('select area_id, kpi_id, value from targets where period = $1', [period]),
+    q<{ area_id: string; kpi_id: string; value: number }>('select area_id, kpi_id, value from actuals where period = $1', [period]),
+    q<{ area_id: string; category: string; qty: number }>('select area_id, category, sum(qty) as qty from v_sales where period = $1 group by area_id, category', [period]),
+    q1<{ created_at: Date; kind: string; file_name: string | null }>(`select created_at, kind, file_name from uploads where status = 'aktif' order by created_at desc limit 1`),
+  ]);
+  const kpis: KpiData[] = kpiRows.map((k) => ({ ...k, target: {}, actual: {} }));
+  const byId = new Map(kpis.map((k) => [k.id, k]));
+  for (const t of targets) { const k = byId.get(t.kpi_id); if (k) k.target[t.area_id] = t.value; }
+  for (const k of kpis) {
+    if (k.source === 'manual') {
+      for (const a of actuals) if (a.kpi_id === k.id) k.actual[a.area_id] = a.value;
+    } else {
+      const cat = k.source === 'so_hp' ? 'HP' : 'IoT';
+      for (const s of so) if (s.category === cat) k.actual[s.area_id] = s.qty;
+    }
+  }
+  return {
+    period,
+    periods: periods.includes(period) ? periods : [period, ...periods].sort().reverse(),
+    lastDay,
+    hasData,
+    timeGone: timeGone({ period, lastDay, mode: settings.time_gone_mode, manual: settings.time_gone_manual, basis: settings.day_basis }),
+    lastUpload: up ? { at: new Date(up.created_at).toISOString(), label: up.kind === 'verification' ? 'Verification Data' : up.file_name ?? 'Rekap' } : null,
+    areas,
+    trainers,
+    kpis,
+    settings,
+  };
+}
+
+export type SeriesInfo = { name: string; category: 'HP' | 'IoT'; sort: number; pattern: string };
+export type StoreCompare = { area_id: string; store: string; cur_hp: number; cur_iot: number; prev_hp: number; prev_iot: number };
+export type Comparison = {
+  cur: string;
+  prev: string;
+  n: number;
+  series: SeriesInfo[];
+  curDaily: Record<string, number[]>;
+  prevDaily: Record<string, number[]>;
+  prevHasData: boolean;
+  curHasData: boolean;
+  stores: StoreCompare[];
+};
+
+export async function loadSeries(): Promise<SeriesInfo[]> {
+  return q<SeriesInfo>('select name, category, sort, pattern from series order by sort, name');
+}
+
+async function dailyBySeries(period: string, areaIds: string[], series: SeriesInfo[]) {
+  const rows = await q<{ day: number; series: string; qty: number }>(
+    'select day, series, sum(qty) as qty from v_sales where period = $1 and area_id = any($2::uuid[]) group by day, series', [period, areaIds]);
+  const days = daysInMonth(period);
+  const out: Record<string, number[]> = {};
+  series.forEach((s) => { out[s.name] = new Array(days).fill(0); });
+  for (const r of rows) {
+    out[r.series] ??= new Array(days).fill(0);
+    out[r.series][r.day - 1] += r.qty;
+  }
+  return { daily: out, any: rows.length > 0 };
+}
+
+/** Data perbandingan dua bulan untuk area terpilih. n = tanggal 1..n yang dibandingkan. */
+export async function loadComparison(cur: string, prev: string, areaIds: string[], n: number): Promise<Comparison> {
+  const series = await loadSeries();
+  const [c, p, stores] = await Promise.all([
+    dailyBySeries(cur, areaIds, series),
+    dailyBySeries(prev, areaIds, series),
+    q<StoreCompare>(
+      `select area_id, store,
+         sum(case when period = $1 and category = 'HP' then qty else 0 end) as cur_hp,
+         sum(case when period = $1 and category = 'IoT' then qty else 0 end) as cur_iot,
+         sum(case when period = $2 and category = 'HP' then qty else 0 end) as prev_hp,
+         sum(case when period = $2 and category = 'IoT' then qty else 0 end) as prev_iot
+       from v_sales where period in ($1, $2) and day <= $3 and area_id = any($4::uuid[])
+       group by area_id, store`, [cur, prev, n, areaIds]),
+  ]);
+  return { cur, prev, n, series, curDaily: c.daily, prevDaily: p.daily, curHasData: c.any, prevHasData: p.any, stores };
+}
+
+/** Total HP & IoT per bulan untuk area terpilih (grafik tren). */
+export async function loadMonthlyTrend(areaIds: string[]): Promise<{ period: string; HP: number; IoT: number; lastDay: number }[]> {
+  const rows = await q<{ period: string; hp: number; iot: number; last_day: number }>(
+    `select period, sum(case when category = 'HP' then qty else 0 end) as hp, sum(case when category = 'IoT' then qty else 0 end) as iot, max(day) as last_day
+       from v_sales where area_id = any($1::uuid[]) group by period order by period`, [areaIds]);
+  return rows.map((r) => ({ period: r.period, HP: r.hp, IoT: r.iot, lastDay: r.last_day }));
+}

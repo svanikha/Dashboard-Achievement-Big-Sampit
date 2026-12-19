@@ -1,0 +1,56 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+  --color-ink: #1E2A44;
+  --color-ink2: #3A4766;
+  --color-muted: #5A6785;
+  --color-blue: #2F63D1;
+  --color-blue-dark: #2350B5;
+  --color-blue-line: #4D7BE0;
+  --color-blue-soft: #A9C1EE;
+  --color-line: #E1E9F8;
+  --color-line2: #C9D8F4;
+  --color-tint: #F2F6FE;
+  --color-brown: #7B5B4A;
+  --color-brown-tint: #FBF4EE;
+  --color-grey: #6B7385;
+}
+
+@layer base {
+  html { background: #D7E4FB; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: linear-gradient(180deg, #E6EEFD 0%, #D7E4FB 100%);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+  }
+  a { color: var(--color-blue-dark); }
+  a:hover { color: #173C8C; }
+}
+
+@layer components {
+/* Tabel bergaya rekap Excel */
+.t { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; }
+.t th, .t td { padding: 9px 11px; border-bottom: 1px solid var(--color-line); }
+.t thead th { color: var(--color-blue-dark); font-weight: 700; white-space: nowrap; }
+.t tfoot td { background: var(--color-blue); color: #fff; font-weight: 700; border-bottom: 0; }
+.t.compact { font-size: 13px; }
+.t.compact th, .t.compact td { padding: 7px 10px; }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+.input {
+  min-height: 40px; padding: 0 12px; border-radius: 12px; border: 2px solid var(--color-blue-soft);
+  background: #fff; font: inherit; color: var(--color-ink);
+}
+.input:focus { outline: none; border-color: var(--color-blue); }
+}
+
+@media print {
+  .no-print { display: none !important; }
+  body { background: #fff; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
+}

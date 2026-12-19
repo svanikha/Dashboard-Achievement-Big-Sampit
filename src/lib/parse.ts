@@ -1,0 +1,161 @@
+/* Membaca baris Excel (array objek, header di baris 1) menjadi data siap simpan.
+   Dipakai di browser saat admin upload, supaya file besar tidak perlu dikirim ke server. */
+
+export type SeriesRule = { name: string; category: 'HP' | 'IoT'; pattern: string };
+export type AreaRef = { id: string; name: string };
+export type AliasRef = { text: string; area_id: string };
+
+export type DailyRow = { day: number; area_id: string; series: string; category: 'HP' | 'IoT'; store: string; qty: number };
+
+export type MonthData = { period: string; lastDay: number; hp: number; iot: number; rows: DailyRow[] };
+
+export type VerificationResult = {
+  months: Record<string, MonthData>;
+  unknownAreas: Record<string, number>;
+  notCounted: Record<string, number>;
+  notCountedQty: number;
+  execs: Record<string, Record<string, number>>;
+  skipped: number;
+  used: number;
+};
+
+export const norm = (s: unknown) => String(s ?? '').trim().toUpperCase().replace(/\s+/g, ' ');
+
+export function cleanStore(s: unknown): string {
+  return String(s ?? '').trim().replace(/^ID-/i, '').replace(/^[A-Z]{3}-[A-Z]{3}-/, '').trim() || '(tanpa nama toko)';
+}
+
+/** Tanggal dari teks "2026-12-01 00:19:01", "01/12/2026", angka serial Excel, atau Date. */
+export function toDate(v: unknown): { y: number; m: number; d: number } | null {
+  if (v == null || v === '') return null;
+  if (v instanceof Date) return isNaN(+v) ? null : { y: v.getFullYear(), m: v.getMonth() + 1, d: v.getDate() };
+  if (typeof v === 'number') {
+    const d = new Date(Math.round((v - 25569) * 86400000));
+    return { y: d.getUTCFullYear(), m: d.getUTCMonth() + 1, d: d.getUTCDate() };
+  }
+  const s = String(v).trim();
+  let r = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+  if (r) return { y: +r[1], m: +r[2], d: +r[3] };
+  r = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
+  if (r) return { y: +r[3], m: +r[2], d: +r[1] };
+  return null;
+}
+
+export function makeClassifier(rules: SeriesRule[], excludePattern: string) {
+  const ex = excludePattern ? new RegExp(excludePattern, 'i') : null;
+  const compiled = rules.map((r) => ({ ...r, re: new RegExp(r.pattern, 'i') }));
+  return (model: unknown): SeriesRule | null => {
+    const m = String(model ?? '').trim();
+    if (!m || (ex && ex.test(m))) return null;
+    return compiled.find((r) => r.re.test(m)) ?? null;
+  };
+}
+
+export function makeAreaMatcher(areas: AreaRef[], aliases: AliasRef[]) {
+  const map = new Map<string, string>();
+  areas.forEach((a) => map.set(norm(a.name), a.id));
+  aliases.forEach((a) => map.set(norm(a.text), a.area_id));
+  return (name: unknown) => map.get(norm(name));
+}
+
+function getter(row: Record<string, unknown>) {
+  const keys = Object.keys(row);
+  return (k: string) => {
+    if (k in row) return row[k];
+    const f = keys.find((x) => norm(x) === norm(k));
+    return f ? row[f] : undefined;
+  };
+}
+
+export function parseVerification(
+  rows: Record<string, unknown>[],
+  opts: { areas: AreaRef[]; aliases: AliasRef[]; series: SeriesRule[]; excludePattern: string },
+): VerificationResult {
+  const classify = makeClassifier(opts.series, opts.excludePattern);
+  const areaOf = makeAreaMatcher(opts.areas, opts.aliases);
+  const months: Record<string, MonthData & { idx: Map<string, DailyRow> }> = {};
+  const unknownAreas: Record<string, number> = {};
+  const notCounted: Record<string, number> = {};
+  const execs: Record<string, Record<string, number>> = {};
+  let skipped = 0, used = 0, notCountedQty = 0;
+
+  for (const r of rows) {
+    const get = getter(r);
+    if (norm(get('Indonesia')) === 'TOTAL') continue;
+    const region = get('Sales Region');
+    if (region == null || region === '') { skipped++; continue; }
+    const dt = toDate(get('Verification Time'));
+    if (!dt) { skipped++; continue; }
+    const qRaw = get('Qty');
+    const qty = qRaw == null || qRaw === '' ? 1 : Number(qRaw) || 0;
+    const model = get('Marketing Name');
+    const rule = classify(model);
+    if (!rule) {
+      notCountedQty += qty;
+      const k = String(model == null || model === '' ? '(kosong)' : model).trim();
+      notCounted[k] = (notCounted[k] || 0) + qty;
+      continue;
+    }
+    const areaId = areaOf(region);
+    if (!areaId) { const k = String(region).trim(); unknownAreas[k] = (unknownAreas[k] || 0) + qty; continue; }
+    const period = `${dt.y}-${String(dt.m).padStart(2, '0')}`;
+    const M = months[period] ??= { period, lastDay: 0, hp: 0, iot: 0, rows: [], idx: new Map() };
+    const store = cleanStore(get('Store Name'));
+    const key = `${dt.d}|${areaId}|${rule.name}|${store}`;
+    let row = M.idx.get(key);
+    if (!row) { row = { day: dt.d, area_id: areaId, series: rule.name, category: rule.category, store, qty: 0 }; M.idx.set(key, row); M.rows.push(row); }
+    row.qty += qty;
+    M.lastDay = Math.max(M.lastDay, dt.d);
+    if (rule.category === 'HP') M.hp += qty; else M.iot += qty;
+    used++;
+    if (norm(get('Position')) === 'SALES EXECUTIVE') {
+      const n = String(get('Employee Name') ?? '').trim();
+      if (n) { execs[areaId] ??= {}; execs[areaId][n] = (execs[areaId][n] || 0) + 1; }
+    }
+  }
+  const out: Record<string, MonthData> = {};
+  for (const [k, { idx: _idx, ...m }] of Object.entries(months)) { void _idx; out[k] = m; }
+  return { months: out, unknownAreas, notCounted, notCountedQty, execs, skipped, used };
+}
+
+/* ---------- File rekap (Region, Sales, Target, Qty/Aktual/Nilai) ---------- */
+
+export type RekapRow = { region: string; area_id?: string; sales: string; target: number | null; actual: number };
+export type RekapResult = { rows: RekapRow[]; unknownAreas: string[]; headerRow: number; actualColumn: string; targetColumn: string | null };
+
+const num = (v: unknown): number | null => {
+  if (v == null || v === '') return null;
+  if (typeof v === 'number') return v;
+  const s = String(v).replace(/rp/i, '').replace(/\s/g, '');
+  // "1.234.567" atau "1,234,567" atau "1.234,5"
+  const cleaned = /,\d{1,2}$/.test(s) ? s.replace(/\./g, '').replace(',', '.') : s.replace(/[.,](?=\d{3}(\D|$))/g, '');
+  const n = Number(cleaned);
+  return isNaN(n) ? null : n;
+};
+
+/** matrix = sheet sebagai array baris (header: 1). Mencari baris header yang berisi Region/Area. */
+export function parseRekap(matrix: unknown[][], opts: { areas: AreaRef[]; aliases: AliasRef[] }): RekapResult {
+  const areaOf = makeAreaMatcher(opts.areas, opts.aliases);
+  const hi = matrix.findIndex((r) => r.some((c) => /^(region|area|sales region)$/i.test(String(c ?? '').trim())));
+  if (hi < 0) throw new Error('Kolom "Region" atau "Area" tidak ditemukan di file.');
+  const head = matrix[hi].map((c) => String(c ?? '').trim());
+  const find = (re: RegExp) => head.findIndex((h) => re.test(h));
+  const iRegion = find(/^(region|area|sales region)$/i);
+  const iSales = find(/^(sales|nama sales|sales name)$/i);
+  const iTarget = find(/target/i);
+  let iActual = find(/^(qty|aktual|actual|achievement|nilai|value|amount)/i);
+  if (iActual < 0) iActual = head.findIndex((h, i) => i !== iTarget && i !== iRegion && i !== iSales && /qty|sell|aktual|actual|nilai|value/i.test(h));
+  if (iActual < 0) throw new Error('Kolom aktual (Qty / Aktual / Nilai) tidak ditemukan.');
+  const rows: RekapRow[] = [];
+  const unknown: string[] = [];
+  for (const r of matrix.slice(hi + 1)) {
+    const region = String(r[iRegion] ?? '').trim();
+    if (!region || /^(total|sampit big|grand total)$/i.test(region)) continue;
+    const actual = num(r[iActual]);
+    if (actual == null) continue;
+    const area_id = areaOf(region);
+    if (!area_id) unknown.push(region);
+    rows.push({ region, area_id, sales: iSales >= 0 ? String(r[iSales] ?? '').trim() : '', target: iTarget >= 0 ? num(r[iTarget]) : null, actual });
+  }
+  return { rows, unknownAreas: unknown, headerRow: hi + 1, actualColumn: head[iActual], targetColumn: iTarget >= 0 ? head[iTarget] : null };
+}

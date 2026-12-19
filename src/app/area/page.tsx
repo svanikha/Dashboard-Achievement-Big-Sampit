@@ -1,0 +1,66 @@
+import { AreaPicker, resolvePick } from '@/components/AreaPicker';
+import { ComparisonDetail } from '@/components/ComparisonDetail';
+import { PrintButton } from '@/components/ExportButton';
+import { PageShell, SetupNeeded, SiteHeader } from '@/components/SiteHeader';
+import { Badge, EstBadge } from '@/components/ui';
+import { dvdN, prevPeriod } from '@/lib/calc';
+import { loadComparison, loadDashboard } from '@/lib/data';
+import { fmtValue, monthName, monthShort, pct } from '@/lib/format';
+import { kpiSummary } from '@/lib/rankings';
+import { isConfigured } from '@/lib/db';
+
+export const dynamic = 'force-dynamic';
+
+type SP = Promise<{ periode?: string; trainer?: string; area?: string }>;
+
+export default async function AreaPage({ searchParams }: { searchParams: SP }) {
+  if (!isConfigured()) return <SetupNeeded reason="env" />;
+  const sp = await searchParams;
+  const d = await loadDashboard(sp.periode);
+  const pick = resolvePick(d.areas, d.trainers, sp.trainer, sp.area);
+  const prev = prevPeriod(d.period);
+  const n = dvdN(d.lastDay, prev);
+  const cmp = await loadComparison(d.period, prev, pick.areaIds, n);
+  const href = (q: { trainer?: string; area?: string }) => {
+    const p = new URLSearchParams({ periode: d.period });
+    if (q.trainer) p.set('trainer', q.trainer);
+    if (q.area) p.set('area', q.area);
+    return `/area?${p.toString()}`;
+  };
+  const areaNames = Object.fromEntries(d.areas.map((a) => [a.id, a.name]));
+  const subtitle = pick.area
+    ? `Sales ${pick.area.salesName} · Trainer ${pick.area.trainerName}`
+    : `${pick.areaIds.length} area: ${pick.areaIds.map((id) => areaNames[id]).join(', ')}`;
+
+  return (
+    <PageShell>
+      <SiteHeader period={d.period} periods={d.periods} links={[{ href: `/?periode=${d.period}`, label: '← Beranda' }, { href: `/bulanan`, label: 'Perbandingan Bulanan' }]} />
+      <section className="flex flex-col gap-3">
+        <div className="flex flex-wrap gap-2.5">
+          <Badge>{monthName(d.period)} · Time Gone {pct(d.timeGone)}</Badge>
+          <Badge tone="brown">D vs D: 1–{n} {monthShort(d.period)} vs 1–{n} {monthShort(prev)}</Badge>
+        </div>
+        <h1 className="m-0 text-4xl font-extrabold leading-[1.05] tracking-tight text-blue-dark sm:text-[52px]">{pick.title}</h1>
+        <p className="m-0 text-lg text-ink2">{subtitle}</p>
+      </section>
+
+      <AreaPicker areas={d.areas} trainers={d.trainers} pick={pick} href={href} />
+
+      <div className="flex flex-wrap gap-3.5">
+        {d.kpis.map((k) => {
+          const s = kpiSummary(d, k, pick.areaIds);
+          return (
+            <div key={k.id} className="flex flex-[1_1_220px] flex-col gap-1 rounded-[20px] border-2 border-blue-soft bg-white/95 px-4 py-3.5">
+              <div className="flex justify-between gap-2"><span className="text-sm font-extrabold text-blue-dark">{k.name}</span><EstBadge est={s.est} /></div>
+              <span className="text-3xl font-extrabold leading-tight">{s.target ? pct(s.ach) : '–'}</span>
+              <span className="text-xs text-ink2">{s.target ? `Aktual ${fmtValue(s.actual, k.unit)} / target ${fmtValue(s.target, k.unit)} · Est ${fmtValue(s.estActual, k.unit)}` : `Aktual ${fmtValue(s.actual, k.unit)} · target belum diisi`}</span>
+            </div>
+          );
+        })}
+      </div>
+
+      <ComparisonDetail c={cmp} areaNames={areaNames} idPrefix="area" />
+      <div className="no-print flex justify-end"><PrintButton /></div>
+    </PageShell>
+  );
+}
