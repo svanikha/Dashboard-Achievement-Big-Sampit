@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Panel, PanelTitle } from '@/components/ui';
 import { abortUpload, addAlias as addAliasAction, appendDailyRows, beginVerificationUpload, finishVerificationUpload, rollbackUpload, saveRekap as saveRekapAction } from '../actions';
-import { isKnownHeaders, isPreorder, isVerificationHeaders, parsePreorder, preorderKey, parseRekap, parseVerification, type PreorderResult, type AliasRef, type AreaRef, type RekapResult, type SeriesRule, type VerificationResult } from '@/lib/parse';
+import { isKnownHeaders, isPreorder, isSellIn, isVerificationHeaders, parsePreorder, parseSellIn, preorderKey, parseRekap, parseVerification, type PreorderResult, type SellInResult, type AliasRef, type AreaRef, type RekapResult, type SeriesRule, type VerificationResult } from '@/lib/parse';
 import { fmtDateTime, fmtValue, monthName, monthShortYear, nf } from '@/lib/format';
 import { daysInMonth } from '@/lib/calc';
 
@@ -158,6 +158,14 @@ function Uploader(p: Props & { onAlias: (t: string, a: string) => Promise<void>;
           .sort((a, b) => b.r.counted - a.r.counted)[0];
         if (best) { setKpiId(best.k.id); setPeriod(best.r.period); setAsOf(best.r.lastDay); setSaveTargets(false); }
       }
+      if (isSellIn(l.headers)) {
+        // KPI Sell In (nilai rupiah), lalu periode & tanggal dari file.
+        const k = p.kpis.find((x) => /sell\s*in/i.test(x.name)) ?? p.kpis.find((x) => x.unit === 'rupiah');
+        const r = parseSellIn(l.rows, { areas: p.areas, aliases: p.aliases, series: p.series, excludePattern: p.excludePattern });
+        if (k) setKpiId(k.id);
+        if (r.period) { setPeriod(r.period); setAsOf(r.lastDay); }
+        setSaveTargets(false);
+      }
     } catch (e) {
       p.onError(`File tidak bisa dibaca: ${(e as Error).message}`);
     } finally { setBusy(null); }
@@ -169,15 +177,20 @@ function Uploader(p: Props & { onAlias: (t: string, a: string) => Promise<void>;
   }, [loaded, kind, p.areas, p.aliases, p.series, p.excludePattern]);
 
   const pre = !!loaded && kind === 'rekap' && isPreorder(loaded.headers);
-  const rek: { r?: RekapResult | PreorderResult; error?: string } | null = useMemo(() => {
+  const si = !!loaded && kind === 'rekap' && isSellIn(loaded.headers);
+  const rek: { r?: RekapResult | PreorderResult | SellInResult; error?: string } | null = useMemo(() => {
     if (!loaded || kind !== 'rekap') return null;
+    if (isSellIn(loaded.headers)) {
+      const r = parseSellIn(loaded.rows, { areas: p.areas, aliases: p.aliases, series: p.series, excludePattern: p.excludePattern });
+      return r.units > 0 ? { r } : { error: 'Tidak ada unit HP yang terbaca di file Sell In ini.' };
+    }
     if (isPreorder(loaded.headers)) {
       const k = p.kpis.find((x) => x.id === kpiId);
       const r = parsePreorder(loaded.rows, { areas: p.areas, aliases: p.aliases, kpiName: k?.name ?? '' });
       return r.counted > 0 ? { r } : { error: `Tidak ada booking yang cocok dengan KPI "${k?.name ?? '-'}". Pilih KPI pre-order yang sesuai (nama KPI harus memuat nama aktivitas, mis. PO Reno17).` };
     }
     try { return { r: parseRekap(loaded.matrix, { areas: p.areas, aliases: p.aliases }) }; } catch (e) { return { error: (e as Error).message }; }
-  }, [loaded, kind, kpiId, p.kpis, p.areas, p.aliases]);
+  }, [loaded, kind, kpiId, p.kpis, p.areas, p.aliases, p.series, p.excludePattern]);
 
   const unknown = ver ? Object.keys(ver.unknownAreas) : rek?.r?.unknownAreas ?? [];
   const months = ver ? Object.values(ver.months).sort((a, b) => a.period.localeCompare(b.period)) : [];
@@ -240,7 +253,7 @@ function Uploader(p: Props & { onAlias: (t: string, a: string) => Promise<void>;
       >
         <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#2F63D1" strokeWidth="2" aria-hidden="true"><path d="M12 16V4m0 0l-5 5m5-5l5 5M4 20h16" /></svg>
         <span className="text-base font-extrabold text-blue-dark">{loaded ? loaded.file.name : 'Tarik file ke sini, atau klik untuk memilih'}</span>
-        <span className="text-xs text-muted">Verification Data atau REPORT HARIAN (Sell Out) terbaca otomatis. File pre-order (Booking Order) dan rekap PO / Sell In (kolom Region, Sales, Target, Qty / Nilai) juga bisa.</span>
+        <span className="text-xs text-muted">Verification Data atau REPORT HARIAN (Sell Out) terbaca otomatis. File pre-order (Booking Order), Sales order IMEI (Sell In), dan rekap PO / Sell In (kolom Region, Sales, Target, Qty / Nilai) juga bisa.</span>
         <input type="file" accept=".xlsx,.xls,.csv" className="sr-only" onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
       </label>
 
@@ -337,6 +350,12 @@ function Uploader(p: Props & { onAlias: (t: string, a: string) => Promise<void>;
                   {rek.r.cancelled > 0 && <> · {nf(rek.r.cancelled)} dibatalkan tidak dihitung</>}
                   {rek.r.otherMonths > 0 && <> · {nf(rek.r.otherMonths)} booking bulan lain dilewati</>}
                   {Object.keys(rek.r.otherActivities).length > 0 && <> · aktivitas lain tidak dihitung: {Object.entries(rek.r.otherActivities).map(([a, n]) => `${a} (${n})`).join(', ')}</>}.
+                </p>
+              )}
+              {si && 'excluded' in rek.r && (
+                <p className="mt-0 text-sm">File Sell In: <b>{nf(rek.r.units)} unit HP</b> senilai <b>{fmtValue(rek.r.value, 'rupiah')}</b> · {monthName(rek.r.period)} s/d tgl {rek.r.lastDay} dihitung
+                  {Object.entries(rek.r.excluded).map(([k, v]) => <span key={k}> · {k}: {nf(v.units)} unit ({fmtValue(v.value, 'rupiah')}) tidak dihitung</span>)}
+                  {rek.r.otherMonths > 0 && <> · {nf(rek.r.otherMonths)} unit bulan lain dilewati</>}.
                 </p>
               )}
               <p className="mt-0 text-xs text-muted">Header di baris {rek.r.headerRow} · kolom aktual: <b>{rek.r.actualColumn}</b>{rek.r.targetColumn && <> · kolom target: <b>{rek.r.targetColumn}</b></>}</p>

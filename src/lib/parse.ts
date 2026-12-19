@@ -68,7 +68,7 @@ export function makeAreaMatcher(areas: AreaRef[], aliases: AliasRef[]) {
 export const isReportHarian = (headers: string[]) =>
   headers.some((h) => norm(h) === 'WAREHOUSE_SALES_ORG_L9') && headers.some((h) => norm(h) === 'CSC_GOODS_VERSION');
 
-export const isKnownHeaders = (headers: string[]) => isVerificationHeaders(headers) || isPreorder(headers);
+export const isKnownHeaders = (headers: string[]) => isVerificationHeaders(headers) || isPreorder(headers) || isSellIn(headers);
 
 export const isVerificationHeaders = (headers: string[]) =>
   isReportHarian(headers) || (headers.some((h) => /verification time/i.test(h)) && headers.some((h) => /marketing name/i.test(h)));
@@ -288,5 +288,53 @@ export function parsePreorder(rows: Record<string, unknown>[], opts: { areas: Ar
   return {
     rows: [...byArea.values()].sort((a, b) => b.actual - a.actual), unknownAreas: [...unknown], headerRow: 1,
     actualColumn: 'jumlah booking', targetColumn: null, period, lastDay, counted, cancelled, otherActivities, otherMonths,
+  };
+}
+
+/* ---------- File Sell In mentah (Sales order IMEI) ---------- */
+
+/** "Sales order IMEI": 1 baris per unit, area = Receiving warehouse Sales Organization, nilai = Billing Piece Price. */
+export const isSellIn = (headers: string[]) =>
+  headers.some((h) => norm(h) === 'RECEIVING WAREHOUSE SALES ORGANIZATION') && headers.some((h) => norm(h) === 'BILLING PIECE PRICE');
+
+export type SellInResult = RekapResult & {
+  period: string; lastDay: number; units: number; value: number;
+  /** Unit yang tidak dihitung, per alasan (demo, IoT/lainnya, dibatalkan). */
+  excluded: Record<string, { units: number; value: number }>;
+  otherMonths: number;
+};
+
+/** Sell In All Type = nilai (Rp) unit HP (A/Reno/Find) di bulan terbaru file, tanpa unit DEMO dan order yang dibatalkan. */
+export function parseSellIn(rows: Record<string, unknown>[], opts: { areas: AreaRef[]; aliases: AliasRef[]; series: SeriesRule[]; excludePattern: string }): SellInResult {
+  const areaOf = makeAreaMatcher(opts.areas, opts.aliases);
+  const classify = makeClassifier(opts.series, opts.excludePattern);
+  const dated = rows.map((r) => { const g = getter(r); return { g, dt: toDate(g('Ordering Time') ?? g('Billing Time')) }; }).filter((x) => x.dt);
+  const period = dated.reduce((p, x) => { const k = `${x.dt!.y}-${String(x.dt!.m).padStart(2, '0')}`; return k > p ? k : p; }, '');
+  const byArea = new Map<string, RekapRow>();
+  const unknown = new Set<string>();
+  const excluded: SellInResult['excluded'] = {};
+  const skip = (why: string, v: number) => { const e = (excluded[why] ??= { units: 0, value: 0 }); e.units++; e.value += v; };
+  let lastDay = 0, units = 0, value = 0, otherMonths = 0;
+  for (const { g, dt } of dated) {
+    if (`${dt!.y}-${String(dt!.m).padStart(2, '0')}` !== period) { otherMonths++; continue; }
+    const price = Number(g('Billing Piece Price') ?? g('Order Piece Price')) || 0;
+    const model = stripOppo(String(g('Goods Version') ?? g('Goods Name') ?? ''));
+    if (/CANCEL/i.test(String(g('Order Status') ?? '')) || String(g('cancel time') ?? '').trim()) { skip('dibatalkan', price); continue; }
+    if (/\bDEMO\b/i.test(model)) { skip('unit DEMO', price); continue; }
+    const rule = classify(model);
+    if (rule?.category !== 'HP') { skip(rule ? `${rule.name} (bukan HP)` : 'model lain', price); continue; }
+    const region = String(g('Receiving warehouse Sales Organization') ?? '').trim() || '(kosong)';
+    const area_id = areaOf(region);
+    if (!area_id) unknown.add(region);
+    const k = area_id ?? `?${region}`;
+    const row = byArea.get(k) ?? { region, area_id, sales: '', target: null, actual: 0 };
+    row.actual += price;
+    byArea.set(k, row);
+    lastDay = Math.max(lastDay, dt!.d);
+    units++; value += price;
+  }
+  return {
+    rows: [...byArea.values()].sort((a, b) => b.actual - a.actual), unknownAreas: [...unknown], headerRow: 1,
+    actualColumn: 'Billing Piece Price (HP, tanpa DEMO)', targetColumn: null, period, lastDay, units, value, excluded, otherMonths,
   };
 }
