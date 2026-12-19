@@ -4,7 +4,7 @@ import { ExportButton } from '@/components/ExportButton';
 import { PageShell, SetupNeeded, SiteHeader } from '@/components/SiteHeader';
 import { Badge, EstBadge, Panel, PanelTitle } from '@/components/ui';
 import { ach, estAch, estActual } from '@/lib/calc';
-import { loadDashboard } from '@/lib/data';
+import { cachedDashboard as loadDashboard } from '@/lib/cached';
 import { fmtValue, monthName, pct } from '@/lib/format';
 import { kpiSummary, overallRanking } from '@/lib/rankings';
 import { isConfigured } from '@/lib/db';

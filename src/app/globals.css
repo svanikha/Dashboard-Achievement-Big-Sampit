@@ -28,6 +28,11 @@
   }
   a { color: var(--color-blue-dark); }
   a:hover { color: #173C8C; }
+  a, button, select, input { transition: color .15s ease, background-color .15s ease, border-color .15s ease; }
+  html { scroll-behavior: smooth; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+  }
 }
 
 @layer components {

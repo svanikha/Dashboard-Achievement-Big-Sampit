@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { Badge, Chip, Empty, EstBadge, Panel, PanelTitle } from '@/components/ui';
 import { ExportButton, PrintButton } from '@/components/ExportButton';
 import { PageShell, SetupNeeded, SiteHeader } from '@/components/SiteHeader';
-import { loadDashboard } from '@/lib/data';
+import { cachedDashboard as loadDashboard } from '@/lib/cached';
 import { fmtDateTime, fmtValue, monthName, monthShort, nf, pct, rankColor } from '@/lib/format';
 import { kpiRanking, kpiSummary, overallRanking } from '@/lib/rankings';
 import { isConfigured } from '@/lib/db';
@@ -50,7 +50,7 @@ export default async function Home({ searchParams }: { searchParams: SP }) {
             const active = sel?.id === k.id;
             return (
               <Link key={k.id} href={q(k.code)} scroll={false}
-                className={`flex flex-[1_1_240px] flex-col gap-2.5 rounded-[22px] bg-white/90 px-5 py-4 text-ink no-underline hover:text-ink ${active ? 'border-[3px] border-blue-dark' : 'border-2 border-blue-soft'}`}>
+                className={`flex flex-[1_1_240px] flex-col gap-2.5 rounded-[22px] bg-white/90 px-5 py-4 text-ink no-underline transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:text-ink hover:shadow-[0_6px_18px_rgba(47,99,209,0.15)] ${active ? 'border-[3px] border-blue-dark' : 'border-2 border-blue-soft'}`}>
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-base font-extrabold text-blue-dark">{k.name}</span>
                   <EstBadge est={s.est} />

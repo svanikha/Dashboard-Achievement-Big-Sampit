@@ -1,6 +1,7 @@
 'use server';
 /* Semua perubahan data oleh admin. Setiap fungsi memeriksa login admin di server lebih dulu. */
-import { revalidatePath } from 'next/cache';
+import { revalidatePath, updateTag } from 'next/cache';
+import { DATA_TAG } from '@/lib/cached';
 import { z } from 'zod';
 import { requireAdmin } from '@/lib/auth';
 import { q, tx } from '@/lib/db';
@@ -14,6 +15,7 @@ const uuid = z.string().uuid();
 async function run(fn: () => Promise<string | void>): Promise<Result> {
   try {
     const ok = await fn();
+    updateTag(DATA_TAG);
     revalidatePath('/', 'layout');
     return { ok: ok || 'Tersimpan.' };
   } catch (e) {
