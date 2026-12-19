@@ -54,26 +54,26 @@ export default async function Home({ searchParams }: { searchParams: SP }) {
       </section>
 
       {d.kpis.length === 0 ? <Empty>Belum ada KPI aktif. Admin bisa menambahkannya di menu KPI.</Empty> : (
-        <div className="flex flex-wrap gap-4">
+        <div className="grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap sm:gap-4">
           {d.kpis.map((k) => {
             const s = kpiSummary(d, k);
             const active = sel?.id === k.id;
             return (
               <Link key={k.id} href={q(k.code)} scroll={false}
-                className={`flex flex-[1_1_240px] flex-col gap-2.5 rounded-[22px] bg-white/90 px-5 py-4 text-ink no-underline transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:text-ink hover:shadow-[0_6px_18px_rgba(47,99,209,0.15)] ${active ? 'border-[3px] border-blue-dark' : 'border-2 border-blue-soft'}`}>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-base font-extrabold text-blue-dark">{k.name}</span>
+                className={`flex min-w-0 flex-[1_1_240px] flex-col gap-1.5 rounded-[18px] bg-white/90 px-3 py-3 sm:gap-2.5 sm:rounded-[22px] sm:px-5 sm:py-4 text-ink no-underline transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:text-ink hover:shadow-[0_6px_18px_rgba(47,99,209,0.15)] ${active ? 'border-[3px] border-blue-dark' : 'border-2 border-blue-soft'}`}>
+                <div className="flex flex-wrap items-center justify-between gap-1 sm:gap-2">
+                  <span className="text-[13px] font-extrabold leading-tight text-blue-dark sm:text-base">{k.name}</span>
                   <EstBadge est={s.est} />
                 </div>
                 <div className="flex items-baseline gap-2">
-                  <span className="text-[40px] font-extrabold leading-none">{pct(s.ach)}</span>
-                  <span className="text-[13px] text-muted">achievement</span>
+                  <span className="text-[28px] font-extrabold leading-none sm:text-[40px]">{pct(s.ach)}</span>
+                  <span className="mh text-[13px] text-muted">achievement</span>
                 </div>
                 <div className="relative h-2.5 rounded bg-line" aria-hidden="true">
                   <div className="absolute inset-y-0 left-0 rounded bg-blue" style={{ width: `${Math.min(100, (s.ach ?? 0) * 100)}%` }} />
                   <div className="absolute -inset-y-1 w-0.5 bg-brown" style={{ left: `${tgPct}%` }} />
                 </div>
-                <div className="text-[13px] text-ink2">Aktual <b>{fmtValue(s.actual, k.unit)}</b> dari target <b>{s.target ? fmtValue(s.target, k.unit) : 'belum diisi'}</b></div>
+                <div className="text-[11px] leading-snug text-ink2 sm:text-[13px]">Aktual <b>{fmtValue(s.actual, k.unit)}</b> dari target <b>{s.target ? fmtValue(s.target, k.unit) : 'belum diisi'}</b></div>
               </Link>
             );
           })}
@@ -129,34 +129,36 @@ function KpiTables({ d, kpiId }: { d: Dashboard; kpiId: string }) {
       <Panel id="sales-ranking" className="flex-[999_1_640px]">
         <PanelTitle title="Sales Ranking" right={<span className="flex items-center gap-3"><span className="text-sm font-semibold text-brown">{kpi.name} · Time Gone {pct(d.timeGone)}</span><ExportButton target="sales-ranking" filename={`sales-ranking-${kpi.code}-${d.period}`} /></span>} />
         <div className="overflow-x-auto">
-          <table className="t min-w-[720px]">
+          <table className="t sm:min-w-[720px]">
             <thead><tr>
-              <th className="w-[6%] text-center">Rank</th><th className="text-left">Region</th><th className="text-left">Sales</th>
-              <th className="num" title="Jumlah promoter yang men-scan bulan ini">PC</th>
-              <th className="num">Target</th><th className="num">Aktual</th><th className="text-center">Ach %</th>
-              <th className="num !text-brown">Est. Aktual</th><th className="text-center !text-brown">Est. Ach %</th>
+              <th className="w-[6%] text-center">Rank</th><th className="text-left">Region</th><th className="mh text-left">Sales</th>
+              <th className="mh num" title="Jumlah promoter yang men-scan bulan ini">PC</th>
+              <th className="mh num">Target</th><th className="mh num">Aktual</th><th className="text-center">Ach %</th>
+              <th className="mh num !text-brown">Est. Aktual</th><th className="text-center !text-brown">Est. Ach %</th>
             </tr></thead>
             <tbody>
               {r.sales.map((s, i) => (
                 <tr key={s.areaId}>
                   <td className="text-center font-extrabold text-blue-dark">{s.rank ?? '–'}</td>
-                  <td className="font-bold"><Link href={`/area?periode=${d.period}&area=${s.areaId}`} className="text-ink no-underline">{s.area}</Link></td>
-                  <td><Link href={`/area?periode=${d.period}&area=${s.areaId}`} className="font-medium no-underline">{s.sales}</Link></td>
-                  <td className="num">{d.pc[s.areaId] ?? '–'}</td>
-                  <td className="num">{s.target ? fv(s.target) : '–'}</td>
-                  <td className="num">{fv(s.actual)}</td>
+                  <td className="font-bold"><Link href={`/area?periode=${d.period}&area=${s.areaId}`} className="text-ink no-underline">{s.area}</Link>
+                    <span className="ms block text-[11px] font-medium text-muted">{s.sales}</span>
+                    <span className="ms block text-[11px] font-medium text-ink2">{fv(s.actual)} / {s.target ? fv(s.target) : '–'} · PC {d.pc[s.areaId] ?? '–'}</span></td>
+                  <td className="mh"><Link href={`/area?periode=${d.period}&area=${s.areaId}`} className="font-medium no-underline">{s.sales}</Link></td>
+                  <td className="mh num">{d.pc[s.areaId] ?? '–'}</td>
+                  <td className="mh num">{s.target ? fv(s.target) : '–'}</td>
+                  <td className="mh num">{fv(s.actual)}</td>
                   <AchCell ach={s.ach} i={i} n={ranked} tg={d.timeGone} />
-                  <td className="num text-muted">{fv(s.estActual)}</td>
+                  <td className="mh num text-muted">{fv(s.estActual)}</td>
                   <td className="text-center"><EstBadge est={s.est} prefix="" /></td>
                 </tr>
               ))}
             </tbody>
             <tfoot><tr>
-              <td /><td className="font-extrabold">SAMPIT BIG</td><td />
-              <td className="num">{pcOf(d, d.areas.map((a) => a.id)) || '–'}</td>
-              <td className="num">{fv(r.total.target)}</td><td className="num">{fv(r.total.actual)}</td>
+              <td /><td className="font-extrabold">SAMPIT BIG<span className="ms block text-[11px] font-medium">{fv(r.total.actual)} / {fv(r.total.target)}</span></td><td className="mh" />
+              <td className="mh num">{pcOf(d, d.areas.map((a) => a.id)) || '–'}</td>
+              <td className="mh num">{fv(r.total.target)}</td><td className="mh num">{fv(r.total.actual)}</td>
               <td className="text-center font-extrabold">{pct(r.total.ach)}</td>
-              <td className="num">{fv(r.total.estActual)}</td><td className="text-center font-extrabold">{pct(r.total.est)}</td>
+              <td className="mh num">{fv(r.total.estActual)}</td><td className="text-center font-extrabold">{pct(r.total.est)}</td>
             </tr></tfoot>
           </table>
         </div>
@@ -198,19 +200,21 @@ function OverallTables({ d }: { d: Dashboard }) {
       <Panel id="overall-sales" className="flex-[999_1_640px]">
         <PanelTitle title="Overall Ranking Sales" right={<span className="flex items-center gap-3"><span className="text-sm font-semibold text-brown">Skor gabungan {d.kpis.length} KPI · {equal ? 'bobot sama' : 'berbobot'}</span><ExportButton target="overall-sales" filename={`overall-sales-${d.period}`} /></span>} />
         <div className="overflow-x-auto">
-          <table className="t min-w-[720px]">
+          <table className="t sm:min-w-[720px]">
             <thead><tr>
-              <th className="text-center">Rank</th><th className="text-left">Region</th><th className="text-left">Sales</th>
-              {d.kpis.map((k) => <th key={k.id} className="text-center">{short(k.name)}</th>)}
+              <th className="text-center">Rank</th><th className="text-left">Region</th><th className="mh text-left">Sales</th>
+              {d.kpis.map((k) => <th key={k.id} className="mh text-center">{short(k.name)}</th>)}
               <th className="text-center">Skor</th><th className="text-center !text-brown">Est. Skor</th>
             </tr></thead>
             <tbody>
               {o.sales.map((s, i) => (
                 <tr key={s.id}>
                   <td className="text-center font-extrabold text-blue-dark">{s.rank ?? '–'}</td>
-                  <td className="font-bold"><Link href={`/area?periode=${d.period}&area=${s.areaId}`} className="text-ink no-underline">{s.sub}</Link></td>
-                  <td>{s.name}</td>
-                  {s.achs.map((a, j) => <td key={j} className="text-center">{pct(a)}</td>)}
+                  <td className="font-bold"><Link href={`/area?periode=${d.period}&area=${s.areaId}`} className="text-ink no-underline">{s.sub}</Link>
+                    <span className="ms block text-[11px] font-medium text-muted">{s.name}</span>
+                    <span className="ms block text-[11px] font-medium text-ink2">{d.kpis.map((k, j) => `${short(k.name)} ${pct(s.achs[j])}`).join(' · ')}</span></td>
+                  <td className="mh">{s.name}</td>
+                  {s.achs.map((a, j) => <td key={j} className="mh text-center">{pct(a)}</td>)}
                   <AchCell ach={s.ach} i={i} n={ranked} tg={0} />
                   <td className="text-center"><EstBadge est={s.est} prefix="" /></td>
                 </tr>

@@ -146,15 +146,15 @@ export function ComparisonDetail({ c, areaNames, idPrefix = 'cmp' }: { c: Compar
               <button className={`${btn} no-export`} onClick={() => setOpenContrib((o) => ({ ...o, [k.cat]: !o[k.cat] }))}>{openContrib[k.cat] ? 'Tutup Day vs Day' : 'Lihat Day vs Day'}</button>
               {openContrib[k.cat] && (
                 <div className="overflow-x-auto">
-                  <table className="t compact min-w-[520px]">
-                    <thead><tr><th className="text-left">Seri</th><th className="num !text-brown">{prevL} {range}</th><th className="num">{curL} {range}</th><th className="text-center">Growth</th><th className="num !text-brown">Porsi {prevL}</th><th className="num">Porsi {curL}</th></tr></thead>
+                  <table className="t compact sm:min-w-[520px]">
+                    <thead><tr><th className="text-left">Seri</th><th className="num !text-brown">{prevL} {range}</th><th className="num">{curL} {range}</th><th className="text-center">Growth</th><th className="mh num !text-brown">Porsi {prevL}</th><th className="num">Porsi {curL}</th></tr></thead>
                     <tbody>
                       {k.perSeries.map((s) => {
                         const g = growth(s.cur, s.prev);
-                        return <tr key={s.name}><th scope="row" className="text-left">{s.name}</th><td className="num text-muted">{noPrev ? '–' : nf(s.prev)}</td><td className="num font-bold">{nf(s.cur)}</td><td className="text-center font-bold" style={{ color: gColor(g) }}>{growthText(g)}</td><td className="num text-muted">{tp ? `${Math.round((s.prev / tp) * 100)}%` : '–'}</td><td className="num font-bold">{tc ? `${Math.round((s.cur / tc) * 100)}%` : '–'}</td></tr>;
+                        return <tr key={s.name}><th scope="row" className="text-left">{s.name}</th><td className="num text-muted">{noPrev ? '–' : nf(s.prev)}</td><td className="num font-bold">{nf(s.cur)}</td><td className="text-center font-bold" style={{ color: gColor(g) }}>{growthText(g)}</td><td className="mh num text-muted">{tp ? `${Math.round((s.prev / tp) * 100)}%` : '–'}</td><td className="num font-bold">{tc ? `${Math.round((s.cur / tc) * 100)}%` : '–'}</td></tr>;
                       })}
                     </tbody>
-                    <tfoot><tr><td>Total</td><td className="num">{noPrev ? '–' : nf(tp)}</td><td className="num">{nf(tc)}</td><td className="text-center">{growthText(growth(tc, tp))}</td><td className="num">100%</td><td className="num">100%</td></tr></tfoot>
+                    <tfoot><tr><td>Total</td><td className="num">{noPrev ? '–' : nf(tp)}</td><td className="num">{nf(tc)}</td><td className="text-center">{growthText(growth(tc, tp))}</td><td className="mh num">100%</td><td className="num">100%</td></tr></tfoot>
                   </table>
                 </div>
               )}
@@ -208,18 +208,18 @@ function DvdTable({ c, cats, areaNames, onClose, idPrefix }: { c: Comparison; ca
         <span className="flex gap-2"><ExportButton target={id} filename={`day-vs-day-${c.cur}`} /><button className={`${btn} no-export`} onClick={onClose}>Tutup</button></span>
       </div>
       <div className="overflow-x-auto">
-        <table className="t compact min-w-[720px]">
-          <thead><tr><th className="text-left">Tanggal</th><th className="num !text-brown">HP {prevL}</th><th className="num">HP {curL}</th><th className="text-center">Growth HP</th><th className="num !text-brown">IoT {prevL}</th><th className="num">IoT {curL}</th><th className="text-center">Growth IoT</th></tr></thead>
+        <table className="t compact sm:min-w-[720px]">
+          <thead><tr><th className="text-left">Tgl</th><th className="num !text-brown">HP {prevL}</th><th className="num">HP {curL}</th><th className="text-center">Growth HP</th><th className="num !text-brown">IoT {prevL}</th><th className="num">IoT {curL}</th><th className="text-center">Growth IoT</th></tr></thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.d}>
-                <th scope="row" className="text-left font-semibold">{r.d} {curL} vs {r.d} {prevL}</th>
+                <th scope="row" className="text-left font-semibold"><span className="mh">{r.d} {curL} vs {r.d} {prevL}</span><span className="ms">{r.d}</span></th>
                 <td className="num text-muted">{nf(r.hp)}</td><td className="num font-bold">{nf(r.hc)}</td><G cur={r.hc} prev={r.hp} />
                 <td className="num text-muted">{nf(r.ip)}</td><td className="num font-bold">{nf(r.ic)}</td><G cur={r.ic} prev={r.ip} />
               </tr>
             ))}
           </tbody>
-          <tfoot><tr><td>Total 1–{c.n}</td><td className="num">{nf(T.hp)}</td><td className="num">{nf(T.hc)}</td><td className="text-center">{growthText(growth(T.hc, T.hp))}</td><td className="num">{nf(T.ip)}</td><td className="num">{nf(T.ic)}</td><td className="text-center">{growthText(growth(T.ic, T.ip))}</td></tr></tfoot>
+          <tfoot><tr><td>1–{c.n}</td><td className="num">{nf(T.hp)}</td><td className="num">{nf(T.hc)}</td><td className="text-center">{growthText(growth(T.hc, T.hp))}</td><td className="num">{nf(T.ip)}</td><td className="num">{nf(T.ic)}</td><td className="text-center">{growthText(growth(T.ic, T.ip))}</td></tr></tfoot>
         </table>
       </div>
       <div className="mt-3 flex flex-wrap items-baseline justify-between gap-2">
@@ -228,14 +228,14 @@ function DvdTable({ c, cats, areaNames, onClose, idPrefix }: { c: Comparison; ca
       </div>
       {drops.length === 0 ? <p className="m-0 text-sm text-muted">{c.prevHasData ? 'Tidak ada toko yang turun.' : `Data ${prevL} belum diupload.`}</p> : (
         <div className="max-h-[420px] overflow-auto">
-          <table className="t compact min-w-[720px]">
-            <thead><tr><th className="text-left">Toko</th><th className="text-left">Area</th><th className="num !text-brown">{prevL} 1–{c.n}</th><th className="num">{curL} 1–{c.n}</th><th className="num !text-brown">Selisih</th><th className="text-center !text-brown">Growth</th></tr></thead>
+          <table className="t compact sm:min-w-[720px]">
+            <thead><tr><th className="text-left">Toko</th><th className="mh text-left">Area</th><th className="num !text-brown">{prevL} 1–{c.n}</th><th className="num">{curL} 1–{c.n}</th><th className="mh num !text-brown">Selisih</th><th className="text-center !text-brown">Growth</th></tr></thead>
             <tbody>
               {drops.map((s) => (
                 <tr key={s.area_id + s.store}>
                   <th scope="row" className="text-left font-bold">{s.store}<span className="block text-[11px] font-medium text-muted">HP {s.prev_hp}→{s.cur_hp} · IoT {s.prev_iot}→{s.cur_iot}</span></th>
-                  <td>{areaNames[s.area_id] ?? ''}</td><td className="num text-muted">{nf(s.prev)}</td><td className="num font-bold">{nf(s.cur)}</td>
-                  <td className="num font-bold text-brown">{nf(s.cur - s.prev)}</td><td className="text-center font-bold text-brown">{growthText(growth(s.cur, s.prev))}</td>
+                  <td className="mh">{areaNames[s.area_id] ?? ''}</td><td className="num text-muted">{nf(s.prev)}</td><td className="num font-bold">{nf(s.cur)}</td>
+                  <td className="mh num font-bold text-brown">{nf(s.cur - s.prev)}</td><td className="text-center font-bold text-brown">{growthText(growth(s.cur, s.prev))}</td>
                 </tr>
               ))}
             </tbody>

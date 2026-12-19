@@ -18,30 +18,32 @@ export function PromoterRanking({ data, areaNames, showArea, period }: { data: P
         <p className="m-0 text-sm text-muted">Belum ada data promoter bulan ini. Data terisi setelah file Sell Out (Verification Data / REPORT HARIAN) di-upload.</p>
       ) : (
         <div className="max-h-[640px] overflow-auto">
-          <table className="t compact min-w-[760px]">
+          <table className="t compact sm:min-w-[760px]">
             <thead className="sticky top-0 z-10 bg-white"><tr>
-              <th className="text-center">Rank</th><th className="text-left">Promoter</th>{showArea && <th className="text-left">Area</th>}<th className="text-left">Toko</th>
-              {hp.map((s) => <th key={s.name} className="num">{short(s.name)}</th>)}<th className="num !text-blue-dark">Total HP</th>
-              {iot.map((s) => <th key={s.name} className="num">{short(s.name)}</th>)}<th className="num !text-brown">Total IoT</th>
+              <th className="text-center">Rank</th><th className="text-left">Promoter</th>{showArea && <th className="mh text-left">Area</th>}<th className="mh text-left">Toko</th>
+              {hp.map((s) => <th key={s.name} className="mh num">{short(s.name)}</th>)}<th className="num !text-blue-dark">Total HP</th>
+              {iot.map((s) => <th key={s.name} className="mh num">{short(s.name)}</th>)}<th className="num !text-brown">Total IoT</th>
             </tr></thead>
             <tbody>
               {data.rows.map((r, i) => (
                 <tr key={`${r.areaId}|${r.name}`}>
                   <td className="text-center font-extrabold text-blue-dark">{i + 1}</td>
-                  <td className="font-bold">{r.name}</td>
-                  {showArea && <td>{areaNames[r.areaId] ?? '–'}</td>}
-                  <td className="max-w-[220px] truncate text-xs text-ink2" title={r.store}>{r.store || '–'}</td>
-                  {hp.map((s) => <td key={s.name} className="num">{v(r.series[s.name] ?? 0)}</td>)}
+                  <td className="font-bold">{r.name}
+                    <span className="ms block text-[11px] font-medium text-muted">{showArea ? `${areaNames[r.areaId] ?? '–'} · ` : ''}{r.store || '–'}</span>
+                    <span className="ms block text-[11px] font-medium text-ink2">{[...hp, ...iot].filter((s) => r.series[s.name]).map((s) => `${short(s.name)} ${nf(r.series[s.name])}`).join(' · ') || '–'}</span></td>
+                  {showArea && <td className="mh">{areaNames[r.areaId] ?? '–'}</td>}
+                  <td className="mh max-w-[220px] truncate text-xs text-ink2" title={r.store}>{r.store || '–'}</td>
+                  {hp.map((s) => <td key={s.name} className="mh num">{v(r.series[s.name] ?? 0)}</td>)}
                   <td className={`num font-extrabold ${r.hp ? 'text-blue-dark' : 'text-brown'}`}>{nf(r.hp)}</td>
-                  {iot.map((s) => <td key={s.name} className="num">{v(r.series[s.name] ?? 0)}</td>)}
+                  {iot.map((s) => <td key={s.name} className="mh num">{v(r.series[s.name] ?? 0)}</td>)}
                   <td className="num font-extrabold text-brown">{v(r.iot)}</td>
                 </tr>
               ))}
             </tbody>
             <tfoot><tr>
-              <td /><td className="font-extrabold">Total</td>{showArea && <td />}<td />
-              {hp.map((s) => <td key={s.name} className="num">{nf(tot((r) => r.series[s.name] ?? 0))}</td>)}<td className="num">{nf(tot((r) => r.hp))}</td>
-              {iot.map((s) => <td key={s.name} className="num">{nf(tot((r) => r.series[s.name] ?? 0))}</td>)}<td className="num">{nf(tot((r) => r.iot))}</td>
+              <td /><td className="font-extrabold">Total</td>{showArea && <td className="mh" />}<td className="mh" />
+              {hp.map((s) => <td key={s.name} className="mh num">{nf(tot((r) => r.series[s.name] ?? 0))}</td>)}<td className="num">{nf(tot((r) => r.hp))}</td>
+              {iot.map((s) => <td key={s.name} className="mh num">{nf(tot((r) => r.series[s.name] ?? 0))}</td>)}<td className="num">{nf(tot((r) => r.iot))}</td>
             </tr></tfoot>
           </table>
         </div>

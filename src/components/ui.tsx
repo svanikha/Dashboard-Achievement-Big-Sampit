@@ -28,7 +28,7 @@ export function Brand() {
 /** Kartu putih berbingkai biru dengan hiasan telinga kucing. */
 export function Panel({ children, className = '', id, ears = true }: { children: ReactNode; className?: string; id?: string; ears?: boolean }) {
   return (
-    <section id={id} className={`relative min-w-0 rounded-[26px] border-2 border-blue-line bg-white/95 p-5 sm:p-6 ${className}`}>
+    <section id={id} className={`relative min-w-0 rounded-[22px] border-2 border-blue-line bg-white/95 p-3.5 sm:rounded-[26px] sm:p-6 ${className}`}>
       {ears && (
         <svg width="56" height="16" viewBox="0 0 56 16" aria-hidden="true" className="absolute left-10 -top-[14px]">
           <path d="M2 16 L10 2 L18 16 Z M38 16 L46 2 L54 16 Z" fill="#4D7BE0" />
@@ -42,7 +42,7 @@ export function Panel({ children, className = '', id, ears = true }: { children:
 export function PanelTitle({ title, right }: { title: string; right?: ReactNode }) {
   return (
     <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-      <h2 className="m-0 text-2xl font-extrabold text-blue-dark sm:text-[28px]">{title}</h2>
+      <h2 className="m-0 text-xl font-extrabold text-blue-dark sm:text-[28px]">{title}</h2>
       {right}
     </div>
   );
@@ -52,7 +52,7 @@ export function PillLink({ href, children, solid = false }: { href: string; chil
   return (
     <Link
       href={href}
-      className={`inline-flex h-11 items-center rounded-full px-[18px] text-[13px] font-bold no-underline transition-colors duration-200 active:scale-[0.97] ${solid ? 'bg-blue text-white tracking-wide hover:text-white' : 'border-2 border-blue-line bg-white text-blue-dark'}`}
+      className={`inline-flex h-9 items-center rounded-full px-3.5 text-xs font-bold sm:h-11 sm:px-[18px] sm:text-[13px] no-underline transition-colors duration-200 active:scale-[0.97] ${solid ? 'bg-blue text-white tracking-wide hover:text-white' : 'border-2 border-blue-line bg-white text-blue-dark'}`}
     >
       {children}
       <LinkPending />
@@ -66,7 +66,7 @@ export function Chip({ href, active, children }: { href: string; active: boolean
       href={href}
       scroll={false}
       aria-current={active ? 'true' : undefined}
-      className={`inline-flex min-h-11 items-center rounded-full border-2 border-blue-line px-4 text-sm font-bold no-underline transition-colors duration-200 active:scale-[0.97] ${active ? 'bg-blue text-white hover:text-white' : 'bg-white text-blue-dark hover:bg-tint'}`}
+      className={`inline-flex min-h-9 items-center rounded-full border-2 border-blue-line px-3 text-[13px] font-bold sm:min-h-11 sm:px-4 sm:text-sm no-underline transition-colors duration-200 active:scale-[0.97] ${active ? 'bg-blue text-white hover:text-white' : 'bg-white text-blue-dark hover:bg-tint'}`}
     >
       {children}
       <LinkPending />
