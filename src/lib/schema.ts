@@ -1,7 +1,7 @@
 /* Skema database. Dijalankan otomatis (idempoten) saat aplikasi pertama kali tersambung ke database,
    jadi tidak ada SQL yang perlu dijalankan manual. Tambahkan perubahan baru di akhir sebagai langkah baru. */
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 export const SCHEMA_SQL = /* sql */ `
 create extension if not exists pgcrypto;
@@ -153,12 +153,17 @@ create table if not exists promoters (
   units numeric not null default 0 -- unit HP (Sell Out All Type) yang di-scan promoter ini
 );
 create index if not exists promoters_period_idx on promoters(period, area_id);
+-- v3: unit IoT, rincian per seri, dan toko utama promoter.
+alter table promoters add column if not exists iot numeric not null default 0;
+alter table promoters add column if not exists series jsonb not null default '{}'::jsonb;
+alter table promoters add column if not exists store text not null default '';
 
 -- Hanya data upload berstatus aktif yang tampil di dashboard.
 create or replace view v_sales as
   select d.* from daily_sales d join uploads u on u.id = d.upload_id where u.status = 'aktif';
 
-create or replace view v_promoters as
+drop view if exists v_promoters;
+create view v_promoters as
   select p.* from promoters p join uploads u on u.id = p.upload_id where u.status = 'aktif';
 
 create table if not exists schema_meta (id int primary key default 1, version int not null);

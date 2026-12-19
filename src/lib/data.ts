@@ -180,3 +180,26 @@ export async function loadMonthlyTrend(areaIds: string[]): Promise<{ period: str
        from v_sales where area_id = any($1::uuid[]) group by period order by period`, [areaIds]);
   return rows.map((r) => ({ period: r.period, HP: r.hp, IoT: r.iot, lastDay: r.last_day }));
 }
+
+export type PromoterRow = { areaId: string; name: string; store: string; hp: number; iot: number; series: Record<string, number> };
+export type PromoterList = { series: SeriesInfo[]; rows: PromoterRow[] };
+
+/** Promoter (PC) di area terpilih, dengan unit HP, IoT dan per seri. Diurutkan dari HP terbanyak. */
+export async function loadPromoters(period: string, areaIds: string[]): Promise<PromoterList> {
+  const [series, raw] = await Promise.all([
+    loadSeries(),
+    q<{ area_id: string; name: string; store: string; units: number; iot: number; series: Record<string, number> }>(
+      'select area_id, name, store, units, iot, series from v_promoters where period = $1 and area_id = any($2::uuid[])', [period, areaIds]),
+  ]);
+  const byKey = new Map<string, PromoterRow>();
+  for (const r of raw) {
+    const k = `${r.area_id}|${r.name.trim().toUpperCase()}`;
+    const p = byKey.get(k) ?? { areaId: r.area_id, name: r.name.trim(), store: r.store, hp: 0, iot: 0, series: {} };
+    p.hp += Number(r.units); p.iot += Number(r.iot);
+    for (const [s, v] of Object.entries(r.series ?? {})) p.series[s] = (p.series[s] || 0) + Number(v);
+    if (!p.store) p.store = r.store;
+    byKey.set(k, p);
+  }
+  const rows = [...byKey.values()].sort((a, b) => b.hp - a.hp || b.iot - a.iot || a.name.localeCompare(b.name));
+  return { series, rows };
+}
