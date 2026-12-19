@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { ExportButton } from '@/components/ExportButton';
 import { Panel, PanelTitle } from '@/components/ui';
 import type { PromoterList } from '@/lib/data';
@@ -28,7 +29,7 @@ export function PromoterRanking({ data, areaNames, showArea, period }: { data: P
               {data.rows.map((r, i) => (
                 <tr key={`${r.areaId}|${r.name}`}>
                   <td className="text-center font-extrabold text-blue-dark">{i + 1}</td>
-                  <td className="font-bold">{r.name}
+                  <td className="font-bold"><Link href={`/promoter?nama=${encodeURIComponent(r.name)}&periode=${period}`} className="text-ink underline decoration-blue-soft decoration-2 underline-offset-2">{r.name}</Link>
                     <span className="ms block text-[11px] font-medium text-muted">{showArea ? `${areaNames[r.areaId] ?? '–'} · ` : ''}{r.store || '–'}</span>
                     <span className="ms block text-[11px] font-medium text-ink2">{[...hp, ...iot].filter((s) => r.series[s.name]).map((s) => `${short(s.name)} ${nf(r.series[s.name])}`).join(' · ') || '–'}</span></td>
                   {showArea && <td className="mh">{areaNames[r.areaId] ?? '–'}</td>}
@@ -48,7 +49,7 @@ export function PromoterRanking({ data, areaNames, showArea, period }: { data: P
           </table>
         </div>
       )}
-      <p className="mb-0 mt-3 text-xs text-muted">Promoter = karyawan dengan posisi Promoter yang men-scan di bulan ini. Toko = toko tempat paling banyak scan. Unit DEMO dan scan sistem otomatis tidak dihitung.</p>
+      <p className="mb-0 mt-3 text-xs text-muted">Promoter = karyawan dengan posisi Promoter yang men-scan di bulan ini. Toko = toko tempat paling banyak scan. Klik nama promoter untuk melihat detailnya. Unit DEMO dan scan sistem otomatis tidak dihitung.</p>
     </Panel>
   );
 }

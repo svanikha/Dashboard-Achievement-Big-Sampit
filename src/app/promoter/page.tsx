@@ -1,0 +1,151 @@
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { ExportButton, PrintButton } from '@/components/ExportButton';
+import { PromoterCalendar } from '@/components/PromoterCalendar';
+import { PromoterMonthly } from '@/components/PromoterMonthly';
+import { PageShell, SetupNeeded, SiteHeader } from '@/components/SiteHeader';
+import { Badge, Panel, PanelTitle } from '@/components/ui';
+import { cachedDashboard as loadDashboard, cachedPromoterDetail as loadPromoterDetail } from '@/lib/cached';
+import type { PromoterModel } from '@/lib/data';
+import { isConfigured } from '@/lib/db';
+import { monthName, monthShort, nf } from '@/lib/format';
+import { requireViewer } from '@/lib/viewer';
+
+export const dynamic = 'force-dynamic';
+
+const PALETTE: Record<'HP' | 'IoT', { bg: string; fg: string }[]> = {
+  HP: [{ bg: '#1F4FB8', fg: '#fff' }, { bg: '#6E96E8', fg: '#0F1F44' }, { bg: '#BFD2F7', fg: '#1E2A44' }, { bg: '#93B3F0', fg: '#1E2A44' }],
+  IoT: [{ bg: '#6A4B3B', fg: '#fff' }, { bg: '#B08A72', fg: '#1E2A44' }, { bg: '#E5D3C6', fg: '#1E2A44' }, { bg: '#CDB4A3', fg: '#1E2A44' }],
+};
+
+
+type SeriesQty = { name: string; color: { bg: string; fg: string }; qty: number };
+const pctOf = (n: number, t: number) => (t ? Math.round((n / t) * 100) : 0);
+
+function SeriesBar({ list, total }: { list: SeriesQty[]; total: number }) {
+  return (
+    <div className="flex h-8 w-full overflow-hidden rounded-xl bg-line">
+      {list.filter((s) => s.qty > 0).map((s) => (
+        <div key={s.name} className="flex items-center justify-center text-[11px] font-bold" style={{ width: `${(s.qty / total) * 100}%`, background: s.color.bg, color: s.color.fg }}>
+          {pctOf(s.qty, total) >= 8 ? `${pctOf(s.qty, total)}%` : ''}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function ModelTable({ list, total, cat }: { list: PromoterModel[]; total: number; cat: 'HP' | 'IoT' }) {
+  return (
+    <table className="t compact">
+      <thead><tr><th className="text-left">Tipe {cat}</th><th className="mh text-left">Seri</th><th className="num">Unit</th><th className="num">Porsi</th></tr></thead>
+      <tbody>
+        {list.length === 0 && <tr><td colSpan={4} className="text-center text-muted">Belum ada penjualan {cat}</td></tr>}
+        {list.map((m) => (
+          <tr key={m.model}><td className="font-bold">{m.model}<span className="ms block text-[11px] font-medium text-muted">{m.series}</span></td><td className="mh text-ink2">{m.series}</td><td className="num font-extrabold">{nf(m.qty)}</td><td className="num text-muted">{pctOf(m.qty, total)}%</td></tr>
+        ))}
+      </tbody>
+      {list.length > 0 && <tfoot><tr><td>Total {cat}</td><td className="mh" /><td className="num">{nf(total)}</td><td className="num">100%</td></tr></tfoot>}
+    </table>
+  );
+}
+
+type SP = Promise<{ nama?: string; periode?: string }>;
+
+export default async function PromoterPage({ searchParams }: { searchParams: SP }) {
+  if (!isConfigured()) return <SetupNeeded reason="env" />;
+  const sp = await searchParams;
+  const name = (sp.nama ?? '').trim();
+  if (!name) notFound();
+  await requireViewer(`/promoter?nama=${encodeURIComponent(name)}`);
+  const d = await loadDashboard(sp.periode);
+  const p = await loadPromoterDetail(name, d.period);
+  const areaNames = Object.fromEntries(d.areas.map((a) => [a.id, a.name]));
+
+  const hp = p.models.filter((m) => m.category === 'HP').reduce((s, m) => s + m.qty, 0);
+  const iot = p.models.filter((m) => m.category === 'IoT').reduce((s, m) => s + m.qty, 0);
+  const days = p.daily.slice(0, p.lastDay);
+  const sellDays = days.filter((v) => v[0] + v[1] > 0).length;
+  const nosell = p.lastDay - sellDays;
+  let longest = 0, run = 0, longestEnd = 0;
+  days.forEach((v, i) => { if (v[0] + v[1] === 0) { run++; if (run > longest) { longest = run; longestEnd = i + 1; } } else run = 0; });
+  const curRun = run;
+
+  const bySeries = (cat: 'HP' | 'IoT') => p.series.filter((s) => s.category === cat)
+    .map((s, i) => ({ name: s.name, color: PALETTE[cat][i % 4], qty: p.models.filter((m) => m.series === s.name).reduce((a, m) => a + m.qty, 0) }));
+  const hpS = bySeries('HP'), iotS = bySeries('IoT');
+  const all = [...hpS, ...iotS].filter((s) => s.qty > 0);
+  return (
+    <PageShell>
+      <SiteHeader period={d.period} periods={d.periods} links={[{ href: `/area?periode=${d.period}${p.areaIds[0] ? `&area=${p.areaIds[0]}` : ''}`, label: '← Detail Area' }]} />
+      <section className="flex flex-col gap-3">
+        <div className="flex flex-wrap gap-2.5">
+          <Badge>Promoter (PC) · {monthName(d.period)}</Badge>
+          {p.lastDay > 0 && <Badge tone="brown">Data s/d {p.lastDay} {monthShort(d.period)}</Badge>}
+        </div>
+        <h1 className="m-0 text-3xl font-extrabold leading-[1.05] tracking-tight text-blue-dark sm:text-[48px]">{p.name}</h1>
+        <p className="m-0 text-base text-ink2 sm:text-lg">
+          {p.areaIds.length ? p.areaIds.map((id, i) => <span key={id}>{i > 0 && ', '}<Link href={`/area?periode=${d.period}&area=${id}`}>{areaNames[id] ?? '–'}</Link></span>) : 'Belum ada penjualan bulan ini'}
+          {p.store && <> · {p.store}</>}
+        </p>
+      </section>
+
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3.5">
+        {[
+          { k: 'Total HP', v: nf(hp), s: `${sellDays} hari ada jualan`, c: 'text-blue-dark' },
+          { k: 'Total IoT', v: nf(iot), s: `HP + IoT ${nf(hp + iot)} unit`, c: 'text-brown' },
+          { k: 'Hari nosell', v: `${nosell}`, s: `dari ${p.lastDay} hari`, c: nosell ? 'text-[#D64545]' : 'text-blue-dark' },
+          { k: 'Nosell terlama', v: `${longest} hari`, s: longest ? `berturut-turut, s/d tgl ${longestEnd}${curRun ? ` · sekarang ${curRun} hari` : ''}` : 'tidak pernah nosell', c: longest ? 'text-[#D64545]' : 'text-blue-dark' },
+        ].map((x) => (
+          <div key={x.k} className="flex min-w-0 flex-col gap-0.5 rounded-[18px] border-2 border-blue-soft bg-white/95 px-3 py-3 sm:px-4">
+            <span className="text-[13px] font-extrabold text-blue-dark">{x.k}</span>
+            <span className={`text-2xl font-extrabold leading-tight sm:text-3xl ${x.c}`}>{x.v}</span>
+            <span className="text-[11px] leading-snug text-ink2 sm:text-xs">{x.s}</span>
+          </div>
+        ))}
+      </div>
+
+      <div className="flex flex-wrap items-start gap-6">
+        <Panel id="promoter-heatmap" className="flex-[1_1_420px]">
+          <PanelTitle title="Kalender penjualan" right={<ExportButton target="promoter-heatmap" filename={`kalender-${p.name}-${d.period}`} />} />
+          <PromoterCalendar period={d.period} prev={p.prev} lastDay={p.lastDay} prevLastDay={p.prevLastDay} daily={p.daily} prevDaily={p.prevDaily} />
+        </Panel>
+
+        <Panel id="promoter-contrib" className="flex-[1_1_420px]">
+          <PanelTitle title="Kontribusi seri" right={<ExportButton target="promoter-contrib" filename={`kontribusi-${p.name}-${d.period}`} />} />
+          <div className="flex flex-col gap-4">
+            {([['HP', hpS, hp], ['IoT', iotS, iot]] as const).map(([cat, list, total]) => (
+              <div key={cat} className="flex flex-col gap-2">
+                <div className="text-sm font-extrabold text-ink">{cat} · {nf(total)} unit</div>
+                {total ? <SeriesBar list={list} total={total} /> : <p className="m-0 text-xs text-muted">Belum ada penjualan {cat}.</p>}
+                <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink2">
+                  {list.map((s) => <span key={s.name} className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-sm" style={{ background: s.color.bg }} />{s.name.replace(/\s*Series$/i, '')} <b>{nf(s.qty)}</b> ({pctOf(s.qty, total)}%)</span>)}
+                </div>
+              </div>
+            ))}
+            <div className="flex flex-col gap-2 border-t border-line pt-3">
+              <div className="text-sm font-extrabold text-ink">Porsi semua kategori · {nf(hp + iot)} unit</div>
+              {hp + iot ? <SeriesBar list={all} total={hp + iot} /> : <p className="m-0 text-xs text-muted">Belum ada penjualan.</p>}
+              <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink2">
+                {all.map((s) => <span key={s.name} className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-sm" style={{ background: s.color.bg }} />{s.name.replace(/\s*Series$/i, '')} {pctOf(s.qty, hp + iot)}%</span>)}
+              </div>
+            </div>
+          </div>
+        </Panel>
+      </div>
+
+      <Panel id="promoter-types">
+        <PanelTitle title="Detail per tipe" right={<ExportButton target="promoter-types" filename={`tipe-${p.name}-${d.period}`} />} />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <ModelTable list={p.models.filter((m) => m.category === 'HP')} total={hp} cat="HP" />
+          <ModelTable list={p.models.filter((m) => m.category === 'IoT')} total={iot} cat="IoT" />
+        </div>
+      </Panel>
+
+      <Panel id="promoter-monthly">
+        <PanelTitle title={`Penjualan bulanan ${d.period.slice(0, 4)}`} right={<ExportButton target="promoter-monthly" filename={`bulanan-${p.name}-${d.period.slice(0, 4)}`} />} />
+        <PromoterMonthly data={p.monthly} selected={d.period} />
+      </Panel>
+      <div className="no-print flex justify-end"><PrintButton /></div>
+    </PageShell>
+  );
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanStore, isPreorder, parsePreorder, isReportHarian, isVerificationHeaders, parseRekap, parseVerification, toDate, isSellIn, parseSellIn, type SeriesRule } from './parse';
+import { cleanStore, isPreorder, parsePreorder, isReportHarian, isVerificationHeaders, parseRekap, parseVerification, toDate, isSellIn, parseSellIn, modelType, compareModels, type SeriesRule } from './parse';
 
 const areas = [{ id: 'pky1', name: 'PKY 1' }, { id: 'kas', name: 'Kasongan' }];
 const aliases = [{ text: 'PKY1', area_id: 'pky1' }];
@@ -191,5 +191,27 @@ describe('Sell In (Sales order IMEI)', () => {
     expect(r.excluded['dibatalkan'].units).toBe(1);
     expect(r.otherMonths).toBe(1);
     expect(r.unknownAreas).toEqual(['KAPUAS']);
+  });
+});
+
+describe('modelType', () => {
+  it('menyeragamkan nama tipe', () => {
+    expect(modelType('RENO16 F 5G 8+256')).toBe('Reno16 F');
+    expect(modelType('Reno16 F 5G')).toBe('Reno16 F');
+    expect(modelType('A6c 4+128')).toBe('A6c');
+    expect(modelType('A7 PRO 5G 6+256 (DEMO)')).toBe('A7 Pro');
+    expect(modelType('Find X9 ULTRA 12+512')).toBe('Find X9 Ultra');
+    expect(modelType('OPPO ENCO BUDS3 PRO')).toBe('Enco Buds3 Pro');
+    expect(modelType('Enco Buds3 Pro True Wireless Earbuds')).toBe('Enco Buds3 Pro');
+    expect(modelType('PAD SE OPD2419')).toBe('Pad SE');
+    expect(modelType('RENO 16 PRO 5G 12+256')).toBe('Reno16 Pro');
+  });
+});
+
+describe('compareModels', () => {
+  it('mengikuti urutan tim', () => {
+    expect(['A7 Pro', 'A6', 'A6s', 'A6x', 'A6c'].sort(compareModels)).toEqual(['A6c', 'A6x', 'A6', 'A6s', 'A7 Pro']);
+    expect(['Reno16 F', 'Reno15 F', 'Reno16'].sort(compareModels)).toEqual(['Reno15 F', 'Reno16', 'Reno16 F']);
+    expect(['Find X9 Ultra', 'Find X9s', 'Find X9'].sort(compareModels)).toEqual(['Find X9', 'Find X9s', 'Find X9 Ultra']);
   });
 });
