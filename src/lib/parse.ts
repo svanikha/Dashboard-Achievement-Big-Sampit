@@ -14,6 +14,19 @@ export type PromoterUnits = { name: string; units: number; iot: number; series: 
 export type PromoterDay = { area_id: string; name: string; day: number; model: string; series: string; category: 'HP' | 'IoT'; qty: number };
 export type MonthData = { period: string; lastDay: number; hp: number; iot: number; rows: DailyRow[]; promoters: Record<string, PromoterUnits[]>; promoterDays: PromoterDay[] };
 
+const VARIANT_RANK: Record<string, number> = { C: 0, X: 1, '': 2, S: 3, F: 4, PRO: 5, 'PRO MAX': 6, PLUS: 7, ULTRA: 8 };
+/** Urutan tipe dalam satu seri sesuai kebiasaan tim: A6c, A6x, A6, A6s, A7 Pro · Reno15, Reno16 · Find X9, Find X9 Ultra. */
+export function compareModels(a: string, b: string): number {
+  const parse = (m: string) => {
+    const r = m.match(/^(.*?)(\d+)([a-z]?)\b\s*(.*)$/i);
+    if (!r) return { pre: m.toUpperCase(), num: Infinity, variant: '' };
+    return { pre: r[1].trim().toUpperCase(), num: Number(r[2]), variant: `${r[3]} ${r[4]}`.trim().toUpperCase() };
+  };
+  const x = parse(a), y = parse(b);
+  const rank = (v: string) => VARIANT_RANK[v] ?? 9;
+  return x.pre.localeCompare(y.pre) || x.num - y.num || rank(x.variant) - rank(y.variant) || x.variant.localeCompare(y.variant);
+}
+
 /** Nama tipe tanpa OPPO, RAM/ROM, 5G, DEMO dan kode: "RENO16 F 5G 8+256" → "Reno16 F", "OPPO ENCO BUDS3 PRO" → "Enco Buds3 Pro". */
 export function modelType(raw: unknown): string {
   let s = String(raw ?? '').replace(/\u00a0/g, ' ').trim();

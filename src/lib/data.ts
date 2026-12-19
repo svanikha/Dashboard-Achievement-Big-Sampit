@@ -1,4 +1,5 @@
 import 'server-only';
+import { compareModels } from './parse';
 import { q, q1 } from './db';
 import { daysInMonth, NON_TRAINER, prevPeriod, timeGone } from './calc';
 import { jakartaToday } from './format';
@@ -245,7 +246,7 @@ export async function loadPromoterDetail(name: string, period: string): Promise<
     byModel.set(r.model, m);
   }
   const order = new Map(series.map((s, i) => [s.name, (s.category === 'HP' ? 0 : 100) + i]));
-  const models = [...byModel.values()].sort((a, b) => (order.get(a.series) ?? 999) - (order.get(b.series) ?? 999) || a.model.localeCompare(b.model, 'id', { numeric: true }));
+  const models = [...byModel.values()].sort((a, b) => (order.get(a.series) ?? 999) - (order.get(b.series) ?? 999) || compareModels(a.model, b.model));
   const months = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`);
   return {
     name, period, prev, lastDay: last.lastDay, prevLastDay: prevLast.lastDay, areaIds: [...areaIds], store: store?.store ?? '', series, models, daily, prevDaily,
