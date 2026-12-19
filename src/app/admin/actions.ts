@@ -4,7 +4,7 @@ import { revalidatePath, updateTag } from 'next/cache';
 import { DATA_TAG } from '@/lib/cached';
 import { z } from 'zod';
 import { audit, hashPassword, requireAdmin } from '@/lib/auth';
-import { VIEWER_TAG } from '@/lib/viewer';
+import { parseViewerList, VIEWER_TAG } from '@/lib/viewer';
 import { q, tx } from '@/lib/db';
 import { norm } from '@/lib/parse';
 
@@ -337,6 +337,19 @@ export async function setViewerPassword(password: string): Promise<Result> {
   updateTag(VIEWER_TAG);
   revalidatePath('/', 'layout');
   return { ok: 'Password tersimpan. Dashboard sekarang hanya bisa dibuka setelah login. Semua yang login sebelumnya perlu login ulang.' };
+}
+
+export async function setExtraViewers(text: string): Promise<Result> {
+  const me = await requireAdmin();
+  const list = parseViewerList(text);
+  if (list.length) {
+    await q(`insert into app_secrets (key, value) values ('viewer_extra', $1)
+             on conflict (key) do update set value = excluded.value, updated_at = now()`, [list.join('\n')]);
+  } else {
+    await q(`delete from app_secrets where key = 'viewer_extra'`);
+  }
+  await audit(me, 'atur akun lihat tambahan', `${list.length} nama`);
+  return { ok: list.length ? `${list.length} nama tersimpan. Mereka sekarang bisa memilih namanya di halaman login.` : 'Daftar akun tambahan dikosongkan.' };
 }
 
 export async function clearViewerPassword(): Promise<Result> {
