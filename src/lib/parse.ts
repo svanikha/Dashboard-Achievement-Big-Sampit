@@ -7,7 +7,9 @@ export type AliasRef = { text: string; area_id: string };
 
 export type DailyRow = { day: number; area_id: string; series: string; category: 'HP' | 'IoT'; store: string; qty: number };
 
-export type MonthData = { period: string; lastDay: number; hp: number; iot: number; rows: DailyRow[] };
+export type PromoterUnits = { name: string; units: number };
+/** promoters: promoter (Position = Promoter) per area_id yang men-scan di bulan itu, dengan unit HP-nya. */
+export type MonthData = { period: string; lastDay: number; hp: number; iot: number; rows: DailyRow[]; promoters: Record<string, PromoterUnits[]> };
 
 export type VerificationResult = {
   months: Record<string, MonthData>;
@@ -151,6 +153,20 @@ export function parseVerification(
     if (region == null || region === '') { skipped++; continue; }
     const dt = toDate(get('Verification Time'));
     if (!dt) { skipped++; continue; }
+    {
+      // PC: promoter yang men-scan di area ini bulan ini (semua jenis barang, setelah pengecualian).
+      const pArea = areaOf(region);
+      const pName = String(get('Employee Name') ?? '').trim();
+      if (pArea && pName && norm(get('Position')) === 'PROMOTER' && !exclusionReason(pName, get('Position'))) {
+        const per = `${dt.y}-${String(dt.m).padStart(2, '0')}`;
+        const PM = months[per] ??= { period: per, lastDay: 0, hp: 0, iot: 0, rows: [], promoters: {}, idx: new Map() };
+        const list = (PM.promoters[pArea] ??= []);
+        let pr = list.find((x) => norm(x.name) === norm(pName));
+        if (!pr) { pr = { name: pName, units: 0 }; list.push(pr); }
+        const pq = get('Qty');
+        if (classify(get('Marketing Name'))?.category === 'HP') pr.units += pq == null || pq === '' ? 1 : Number(pq) || 0;
+      }
+    }
     const qRaw = get('Qty');
     const qty = qRaw == null || qRaw === '' ? 1 : Number(qRaw) || 0;
     const model = get('Marketing Name');
@@ -166,7 +182,7 @@ export function parseVerification(
     const areaId = areaOf(region);
     if (!areaId) { const k = String(region).trim(); unknownAreas[k] = (unknownAreas[k] || 0) + qty; continue; }
     const period = `${dt.y}-${String(dt.m).padStart(2, '0')}`;
-    const M = months[period] ??= { period, lastDay: 0, hp: 0, iot: 0, rows: [], idx: new Map() };
+    const M = months[period] ??= { period, lastDay: 0, hp: 0, iot: 0, rows: [], promoters: {}, idx: new Map() };
     const store = cleanStore(get('Store Name'));
     const key = `${dt.d}|${areaId}|${rule.name}|${store}`;
     let row = M.idx.get(key);
@@ -181,7 +197,8 @@ export function parseVerification(
     }
   }
   const out: Record<string, MonthData> = {};
-  for (const [k, { idx: _idx, ...m }] of Object.entries(months)) { void _idx; out[k] = m; }
+  // Bulan yang hanya berisi scan promoter tanpa penjualan HP/IoT tidak ikut (supaya tidak mengganti data bulan itu).
+  for (const [k, { idx: _idx, ...m }] of Object.entries(months)) { void _idx; if (m.rows.length) out[k] = m; }
   return { months: out, unknownAreas, notCounted, notCountedQty, execs, excluded, skipped, used };
 }
 

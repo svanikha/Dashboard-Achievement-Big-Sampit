@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ExportButton } from '@/components/ExportButton';
+import { PcCoverage } from '@/components/PcCoverage';
 import { PageShell, SetupNeeded, SiteHeader } from '@/components/SiteHeader';
 import { Badge, EstBadge, Panel, PanelTitle } from '@/components/ui';
 import { ach, estAch, estActual } from '@/lib/calc';
@@ -53,7 +54,7 @@ export default async function TrainerPage({ params, searchParams }: { params: Pr
             <PanelTitle title={k.name} right={<ExportButton target={pid} filename={`${t.name}-${k.code}-${d.period}`} />} />
             <div className="overflow-x-auto">
               <table className="t min-w-[760px]">
-                <thead><tr><th className="text-left">Area</th><th className="text-left">Sales</th><th className="num">Target</th><th className="num">Aktual</th><th className="text-center">Ach %</th><th className="num !text-brown">Est. Aktual</th><th className="text-center !text-brown">Est. Ach %</th><th className="num">Kontribusi aktual</th><th className="num">Porsi target</th></tr></thead>
+                <thead><tr><th className="text-left">Area</th><th className="text-left">Sales</th><th className="num">PC</th><th className="num">Target</th><th className="num">Aktual</th><th className="text-center">Ach %</th><th className="num !text-brown">Est. Aktual</th><th className="text-center !text-brown">Est. Ach %</th><th className="num">Kontribusi aktual</th><th className="num">Porsi target</th></tr></thead>
                 <tbody>
                   {areas.map((a) => {
                     const tg = k.target[a.id] || 0, v = k.actual[a.id] || 0, x = ach(v, tg);
@@ -61,6 +62,7 @@ export default async function TrainerPage({ params, searchParams }: { params: Pr
                       <tr key={a.id}>
                         <td className="font-bold"><Link href={`/area?periode=${d.period}&area=${a.id}`} className="text-ink no-underline">{a.name}</Link></td>
                         <td>{a.salesName}</td>
+                        <td className="num">{d.pc[a.id] ?? '–'}</td>
                         <td className="num">{tg ? fmtValue(tg, k.unit) : '–'}</td>
                         <td className="num">{fmtValue(v, k.unit)}</td>
                         <td className="text-center font-extrabold">{x == null ? <span className="text-xs font-normal text-muted">Target belum diisi</span> : pct(x)}</td>
@@ -72,12 +74,14 @@ export default async function TrainerPage({ params, searchParams }: { params: Pr
                     );
                   })}
                 </tbody>
-                <tfoot><tr><td>Total {t.name}</td><td /><td className="num">{fmtValue(tot.target, k.unit)}</td><td className="num">{fmtValue(tot.actual, k.unit)}</td><td className="text-center">{pct(tot.ach, 1)}</td><td className="num">{fmtValue(tot.estActual, k.unit)}</td><td className="text-center">{pct(tot.est)}</td><td className="num">100%</td><td className="num">100%</td></tr></tfoot>
+                <tfoot><tr><td>Total {t.name}</td><td /><td className="num">{areas.reduce((n, a) => n + (d.pc[a.id] ?? 0), 0) || '–'}</td><td className="num">{fmtValue(tot.target, k.unit)}</td><td className="num">{fmtValue(tot.actual, k.unit)}</td><td className="text-center">{pct(tot.ach, 1)}</td><td className="num">{fmtValue(tot.estActual, k.unit)}</td><td className="text-center">{pct(tot.est)}</td><td className="num">100%</td><td className="num">100%</td></tr></tfoot>
               </table>
             </div>
           </Panel>
         );
       })}
+
+      <PcCoverage d={d} areaIds={t.areaIds} totalLabel={`Total ${t.name}`} />
     </PageShell>
   );
 }

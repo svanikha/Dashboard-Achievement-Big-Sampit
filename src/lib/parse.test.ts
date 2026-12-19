@@ -148,3 +148,18 @@ describe('pre-order', () => {
     expect(r.otherActivities).toEqual({ '(ID) PRE ORDER WATCH 5': 1 });
   });
 });
+
+describe('PC (promoter)', () => {
+  it('menghitung promoter unik per area per bulan', () => {
+    const series: SeriesRule[] = [{ name: 'A Series', category: 'HP', pattern: '^A\\d' }];
+    const row = (emp: string, pos: string, model = 'A6x 4+64') => ({ 'Sales Region': 'PKY 1', 'Verification Time': '2026-12-03 10:00:00', 'Marketing Name': model, 'Employee Name': emp, Position: pos });
+    const r = parseVerification([
+      row('SITI', 'Promoter'), row('siti', 'Promoter'), row('BUDI', 'Promoter', 'Paper Bag'),
+      row('ANI', 'SBS Promoter'), row('HERI', 'Sales Executive'),
+    ], { areas: [{ id: 'a1', name: 'PKY 1' }], aliases: [], series, excludePattern: '' });
+    const list = r.months['2026-12'].promoters.a1;
+    expect(list.map((x) => x.name).sort()).toEqual(['BUDI', 'SITI']);
+    expect(list.find((x) => x.name === 'SITI')?.units).toBe(2);
+    expect(list.find((x) => x.name === 'BUDI')?.units).toBe(0);
+  });
+});
