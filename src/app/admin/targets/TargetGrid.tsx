@@ -2,7 +2,7 @@
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Panel, PanelTitle } from '@/components/ui';
-import { createClient } from '@/lib/supabase/client';
+import { saveTargets } from '../actions';
 import { fmtValue, monthName } from '@/lib/format';
 import { norm } from '@/lib/parse';
 import { prevPeriod } from '@/lib/calc';
@@ -30,10 +30,10 @@ export function TargetGrid(p: Props) {
 
   async function save() {
     setBusy(true); setMsg(null);
-    const rows = p.areas.flatMap((a) => p.kpis.map((k) => ({ period: p.period, area_id: a.id, kpi_id: k.id, value: parseNum(vals[key(a.id, k.id)] ?? '') })));
-    const { error } = await createClient().from('targets').upsert(rows);
+    const rows = p.areas.flatMap((a) => p.kpis.map((k) => ({ area_id: a.id, kpi_id: k.id, value: parseNum(vals[key(a.id, k.id)] ?? '') })));
+    const r = await saveTargets(p.period, rows);
     setBusy(false);
-    if (error) setMsg({ error: `Gagal menyimpan: ${error.message}` });
+    if (r.error) setMsg({ error: `Gagal menyimpan: ${r.error}` });
     else { setDirty(false); setMsg({ ok: `Target ${monthName(p.period)} tersimpan. Target trainer ikut terhitung otomatis.` }); router.refresh(); }
   }
 

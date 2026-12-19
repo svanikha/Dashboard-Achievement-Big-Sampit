@@ -2,7 +2,7 @@
 
 Web dashboard ranking achievement KPI per area/sales dan per trainer. Admin mengunggah file Excel mentah, dan semua angka, ranking, estimasi, serta perbandingan Day vs Day langsung ikut terbarui.
 
-Dibangun dengan Next.js 16 (App Router, TypeScript, Tailwind), Supabase (Postgres, Auth, Storage), Recharts, dan SheetJS. Siap deploy ke Vercel dengan domain sendiri.
+Dibangun dengan Next.js 16 (App Router, TypeScript, Tailwind), Postgres (Neon, lewat Vercel Storage), Recharts, dan SheetJS. Login admin dibuat di dalam aplikasi. Siap deploy ke Vercel dengan domain sendiri.
 
 ## Halaman
 
@@ -41,26 +41,28 @@ File diparsing di browser admin, lalu hanya ringkasan per hari/area/seri/toko ya
 
 ## Setup (sekali saja)
 
-1. **Supabase**: buat proyek (region Singapore). Buka **SQL Editor → New query**, tempel seluruh isi `supabase/schema.sql`, klik **Run**. Ini membuat semua tabel, keamanan (RLS), bucket file, dan data awal (10 area, 4 KPI, 6 seri). Lalu jalankan juga `seed-nama.sql` (dikirim terpisah, tidak disimpan di repo supaya nama karyawan tidak ikut publik) untuk mengisi nama sales, trainer, dan penugasan area. Tanpa file itu, nama bisa diisi dari menu **Area & Sales**.
-2. **Vercel**: Import repo ini, isi Environment Variables sesuai `.env.example`, lalu Deploy.
-3. Buka `/admin`, login dengan `ADMIN_EMAIL` dan `ADMIN_PASSWORD`. Akun Admin Utama dibuat otomatis saat login pertama, lalu kamu diminta mengganti password.
-4. Tambahkan domain sendiri di Vercel → Settings → Domains.
+1. **Vercel**: Import repo ini (Add New → Project).
+2. **Database**: di proyek Vercel buka **Storage → Create Database → Neon (Postgres)**, region Singapore, paket Free, lalu **Connect** ke proyek ini. Vercel mengisi `DATABASE_URL` sendiri. Tidak perlu menjalankan SQL: semua tabel dan data awal (10 area, 4 KPI, 6 seri) dibuat otomatis saat web pertama dibuka.
+3. **Environment Variables** (Settings → Environment Variables): `ADMIN_EMAIL` dan `ADMIN_PASSWORD` (password awal Admin Utama). Lalu **Redeploy**.
+4. Buka `/admin`, login dengan email dan password tadi. Akun Admin Utama dibuat otomatis saat login pertama, lalu kamu diminta mengganti password.
+5. Nama sales dan trainer: menu **Area & Sales → Isi cepat**, tempel baris `Area | Sales | Trainer` (daftar nama dikirim terpisah, tidak disimpan di repo supaya nama karyawan tidak ikut publik).
+6. Tambahkan domain sendiri di Vercel → Settings → Domains.
 
 ## Pengembangan
 
 ```bash
 npm install
-cp .env.example .env.local   # isi nilainya
+cp .env.example .env.local   # isi DATABASE_URL ke Postgres mana pun
 npm run dev
 npm test                     # unit test rumus dan parser
 npm run lint
 ```
 
-Supabase lokal: `npx supabase start`, lalu jalankan `supabase/schema.sql` ke database lokal dengan `psql`.
+Skema ada di `src/lib/schema.ts` dan dijalankan otomatis oleh `ensureSchema()` (`src/lib/db.ts`). Untuk mengubah skema, naikkan `SCHEMA_VERSION` dan tulis SQL yang aman dijalankan ulang.
 
 ## Keamanan
 
-- Row Level Security aktif di semua tabel: pengunjung hanya bisa membaca; hanya admin aktif yang bisa menulis.
-- Tabel admin (`profiles`, `admin_audit`) tidak bisa dibaca publik dan hanya diubah dari server dengan service role key.
-- Admin nonaktif diblokir di Supabase Auth dan ditolak di setiap halaman admin.
-- Service role key hanya dipakai di server (`src/lib/supabase/admin.ts`), tidak pernah dikirim ke browser.
+- Database hanya diakses dari server; browser tidak pernah memegang kunci database.
+- Password admin disimpan sebagai hash scrypt. Sesi login berupa cookie httpOnly (30 hari), di database hanya hash token yang disimpan.
+- Semua halaman admin dan setiap aksi simpan memeriksa sesi dan status aktif admin. Admin nonaktif langsung keluar dari semua sesi.
+- File Excel asli tidak disimpan; hanya ringkasan harian per area/seri/toko.

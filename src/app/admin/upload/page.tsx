@@ -1,34 +1,34 @@
 import { requireAdmin } from '@/lib/auth';
+import { q } from '@/lib/db';
 import { loadSeries, loadSettings } from '@/lib/data';
 import { jakartaToday } from '@/lib/format';
-import { createClient } from '@/lib/supabase/server';
 import { UploadClient } from './UploadClient';
 
 export const dynamic = 'force-dynamic';
 
 export default async function UploadPage() {
   const me = await requireAdmin();
-  const sb = await createClient();
   const [areas, aliases, series, settings, kpis, uploads, months] = await Promise.all([
-    sb.from('areas').select('id,name').eq('active', true).order('sort'),
-    sb.from('aliases').select('text,area_id'),
-    loadSeries(sb),
-    loadSettings(sb),
-    sb.from('kpis').select('id,name,unit,source').eq('active', true).order('sort'),
-    sb.from('uploads').select('id,kind,period,kpi_id,file_name,row_count,as_of_day,summary,status,created_by_name,created_at').order('created_at', { ascending: false }).limit(60),
-    sb.from('v_period_last_day').select('period,last_day'),
+    q<{ id: string; name: string }>('select id, name from areas where active order by sort, name'),
+    q<{ text: string; area_id: string }>('select text, area_id from aliases'),
+    loadSeries(),
+    loadSettings(),
+    q<{ id: string; name: string; unit: string; source: string }>('select id, name, unit, source from kpis where active order by sort'),
+    q<{ id: string; kind: string; period: string; kpi_id: string | null; file_name: string | null; row_count: number; as_of_day: number | null; summary: Record<string, unknown>; status: string; created_by_name: string | null; created_at: Date }>(
+      `select id, kind, period, kpi_id, file_name, row_count, as_of_day, summary, status, created_by_name, created_at from uploads where status <> 'proses' order by created_at desc limit 60`),
+    q<{ period: string; last_day: number }>('select period, max(day) as last_day from v_sales group by period'),
   ]);
   return (
     <UploadClient
-      me={{ id: me.user_id, name: me.name }}
-      areas={areas.data ?? []}
-      aliases={aliases.data ?? []}
+      me={{ id: me.id, name: me.name }}
+      areas={areas}
+      aliases={aliases}
       series={series}
       excludePattern={settings.exclude_pattern}
-      kpis={(kpis.data ?? []).filter((k) => k.source === 'manual')}
-      allKpis={kpis.data ?? []}
-      uploads={uploads.data ?? []}
-      monthStatus={Object.fromEntries((months.data ?? []).map((m) => [m.period, m.last_day]))}
+      kpis={kpis.filter((k) => k.source === 'manual')}
+      allKpis={kpis}
+      uploads={uploads.map((u) => ({ ...u, created_at: u.created_at.toISOString() }))}
+      monthStatus={Object.fromEntries(months.map((m) => [m.period, m.last_day]))}
       today={jakartaToday()}
     />
   );

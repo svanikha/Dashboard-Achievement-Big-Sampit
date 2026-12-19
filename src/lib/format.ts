@@ -26,7 +26,7 @@ export function jakartaToday(): { period: string; day: number } {
   return { period: `${y}-${m}`, day: Number(d) };
 }
 
-export function fmtDateTime(iso: string): string {
+export function fmtDateTime(iso: string | Date): string {
   return new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
 }
 

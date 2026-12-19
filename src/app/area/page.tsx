@@ -7,7 +7,7 @@ import { dvdN, prevPeriod } from '@/lib/calc';
 import { loadComparison, loadDashboard } from '@/lib/data';
 import { fmtValue, monthName, monthShort, pct } from '@/lib/format';
 import { kpiSummary } from '@/lib/rankings';
-import { isConfigured } from '@/lib/supabase/env';
+import { isConfigured } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
 

@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Panel, PanelTitle } from '@/components/ui';
-import { createClient } from '@/lib/supabase/client';
+import { addKpi, addSeries, deleteSeries, saveKpi, saveSeries, type Result } from '../actions';
 
 type Kpi = { id: string; code: string; name: string; unit: string; source: string; weight: number; sort: number; active: boolean };
 type Series = { id: string; name: string; category: string; pattern: string; sort: number };
@@ -13,9 +13,8 @@ const validRegex = (s: string) => { try { new RegExp(s, 'i'); return true; } cat
 
 export function KpiClient(p: { kpis: Kpi[]; series: Series[] }) {
   const router = useRouter();
-  const sb = createClient();
   const [msg, setMsg] = useState<{ ok?: string; error?: string } | null>(null);
-  const done = (error: { message: string } | null, ok: string) => { if (error) setMsg({ error: `Gagal: ${error.message}` }); else { setMsg({ ok }); router.refresh(); } };
+  const done = (r: Result) => { setMsg(r.error ? { error: `Gagal: ${r.error}` } : r); if (!r.error) router.refresh(); };
   const [nk, setNk] = useState({ name: '', unit: 'unit', source: 'manual' });
   const [ns, setNs] = useState({ name: '', category: 'HP', pattern: '' });
 
@@ -27,16 +26,15 @@ export function KpiClient(p: { kpis: Kpi[]; series: Series[] }) {
         <div className="overflow-x-auto">
           <table className="t min-w-[860px]">
             <thead><tr><th className="text-left">Urutan</th><th className="text-left">Nama</th><th className="text-left">Satuan</th><th className="text-left">Sumber data</th><th className="text-left">Bobot</th><th className="text-left">Aktif</th><th /></tr></thead>
-            <tbody>{p.kpis.map((k) => <KpiRow key={k.id} k={k} onSave={async (v) => done((await sb.from('kpis').update(v).eq('id', k.id)).error, `KPI ${v.name} tersimpan.`)} />)}</tbody>
+            <tbody>{p.kpis.map((k) => <KpiRow key={k.id} k={k} onSave={async (v) => done(await saveKpi(k.id, { ...v, unit: v.unit as "unit" | "rupiah", source: v.source as "so_hp" | "so_iot" | "manual" }))} />)}</tbody>
           </table>
         </div>
         <form className="mt-4 flex flex-wrap gap-2" onSubmit={async (e) => {
           e.preventDefault();
           if (!nk.name.trim()) return;
-          const code = nk.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') + '_' + Date.now().toString(36).slice(-4);
-          const { error } = await sb.from('kpis').insert({ ...nk, name: nk.name.trim(), code, sort: p.kpis.length + 1 });
-          setNk({ ...nk, name: '' });
-          done(error, `KPI ${nk.name} ditambahkan. Isi targetnya di menu Target.`);
+          const r = await addKpi(nk);
+          if (!r.error) setNk({ ...nk, name: '' });
+          done(r);
         }}>
           <input className="input flex-1" placeholder="Nama KPI baru, mis. PO Find X9" value={nk.name} onChange={(e) => setNk({ ...nk, name: e.target.value })} />
           <select className="input" value={nk.unit} onChange={(e) => setNk({ ...nk, unit: e.target.value })}><option value="unit">Unit</option><option value="rupiah">Rupiah</option></select>
@@ -52,19 +50,17 @@ export function KpiClient(p: { kpis: Kpi[]; series: Series[] }) {
           {p.series.map((s) => <SeriesRow key={s.id} s={s}
             onSave={async (v) => {
               if (!validRegex(v.pattern)) return setMsg({ error: `Pola "${v.pattern}" tidak valid.` });
-              const { error } = await sb.from('series').update(v).eq('id', s.id);
-              if (!error && v.name !== s.name) await sb.from('daily_sales').update({ series: v.name }).eq('series', s.name);
-              done(error, `Seri ${v.name} tersimpan. Berlaku untuk upload berikutnya.`);
+              done(await saveSeries(s.id, { ...v, category: v.category as 'HP' | 'IoT' }));
             }}
-            onDelete={async () => { if (confirm(`Hapus seri ${s.name}? Data yang sudah diupload tetap ada.`)) done((await sb.from('series').delete().eq('id', s.id)).error, `Seri ${s.name} dihapus.`); }} />)}
+            onDelete={async () => { if (confirm(`Hapus seri ${s.name}? Data yang sudah diupload tetap ada.`)) done(await deleteSeries(s.id)); }} />)}
         </div>
         <form className="mt-4 flex flex-wrap gap-2" onSubmit={async (e) => {
           e.preventDefault();
           if (!ns.name.trim() || !ns.pattern.trim()) return;
           if (!validRegex(ns.pattern)) return setMsg({ error: `Pola "${ns.pattern}" tidak valid.` });
-          const { error } = await sb.from('series').insert({ ...ns, name: ns.name.trim(), sort: p.series.length + 1 });
-          setNs({ ...ns, name: '', pattern: '' });
-          done(error, `Seri ${ns.name} ditambahkan.`);
+          const r = await addSeries(ns);
+          if (!r.error) setNs({ ...ns, name: '', pattern: '' });
+          done(r);
         }}>
           <input className="input" placeholder="Nama seri" value={ns.name} onChange={(e) => setNs({ ...ns, name: e.target.value })} />
           <select className="input" value={ns.category} onChange={(e) => setNs({ ...ns, category: e.target.value })}><option value="HP">HP</option><option value="IoT">IoT</option></select>

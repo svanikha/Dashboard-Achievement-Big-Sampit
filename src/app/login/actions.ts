@@ -1,8 +1,8 @@
 'use server';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
-import { createAdminClient } from '@/lib/supabase/admin';
-import { createClient } from '@/lib/supabase/server';
+import { audit, createSession, destroySession, hashPassword, requireAdmin, verifyPassword } from '@/lib/auth';
+import { q, q1 } from '@/lib/db';
 
 export type FormState = { error?: string; ok?: string } | undefined;
 
@@ -16,22 +16,15 @@ async function bootstrapAdminUtama(email: string, password: string) {
   const envEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
   const envPass = process.env.ADMIN_PASSWORD;
   if (!envEmail || !envPass || email !== envEmail || password !== envPass) return;
-  const admin = createAdminClient();
-  const { data: existing } = await admin.from('profiles').select('user_id').eq('role', 'admin_utama').maybeSingle();
-  if (existing) return;
-  let userId: string | undefined;
-  const created = await admin.auth.admin.createUser({ email, password, email_confirm: true });
-  if (created.data.user) userId = created.data.user.id;
-  else {
-    // Akun auth sudah ada (mis. dibuat manual): cari lalu set ulang password-nya.
-    const { data } = await admin.auth.admin.listUsers({ perPage: 1000 });
-    const u = data?.users.find((x) => x.email?.toLowerCase() === email);
-    if (!u) throw new Error(created.error?.message ?? 'Gagal membuat Admin Utama.');
-    userId = u.id;
-    await admin.auth.admin.updateUserById(u.id, { password, email_confirm: true });
-  }
-  await admin.from('profiles').upsert({ user_id: userId, name: 'Admin Utama', email, role: 'admin_utama', active: true, must_change_password: true });
-  await admin.from('admin_audit').insert({ actor_id: userId, actor_name: 'Sistem', action: 'buat Admin Utama', target_email: email });
+  const exists = await q1(`select 1 from admins where role = 'admin_utama'`);
+  if (exists) return;
+  await q(
+    `insert into admins (name, email, password_hash, role, active, must_change_password)
+     values ('Admin Utama', $1, $2, 'admin_utama', true, true)
+     on conflict (email) do update set role = 'admin_utama', password_hash = excluded.password_hash, active = true, must_change_password = true`,
+    [email, await hashPassword(password)],
+  );
+  await audit(null, 'buat Admin Utama', email);
 }
 
 export async function signIn(_: FormState, form: FormData): Promise<FormState> {
@@ -41,24 +34,19 @@ export async function signIn(_: FormState, form: FormData): Promise<FormState> {
   try {
     await bootstrapAdminUtama(email, password);
   } catch (e) {
-    return { error: `Setup Admin Utama gagal: ${(e as Error).message}` };
+    return { error: `Tidak bisa tersambung ke database: ${(e as Error).message}` };
   }
-  const sb = await createClient();
-  const { data, error } = await sb.auth.signInWithPassword({ email, password });
-  if (error || !data.user) return { error: 'Email atau password salah.' };
-  const admin = createAdminClient();
-  const { data: p } = await admin.from('profiles').select('active,must_change_password').eq('user_id', data.user.id).maybeSingle();
-  if (!p || !p.active) {
-    await sb.auth.signOut();
-    return { error: p ? 'Akun ini sedang dinonaktifkan. Hubungi Admin Utama.' : 'Akun ini bukan admin dashboard.' };
-  }
-  await admin.from('profiles').update({ last_login: new Date().toISOString() }).eq('user_id', data.user.id);
-  redirect(p.must_change_password ? '/ganti-password' : '/admin');
+  const a = await q1<{ id: string; password_hash: string; active: boolean; must_change_password: boolean }>(
+    'select id, password_hash, active, must_change_password from admins where email = $1', [email]);
+  if (!a || !(await verifyPassword(password, a.password_hash))) return { error: 'Email atau password salah.' };
+  if (!a.active) return { error: 'Akun ini sedang dinonaktifkan. Hubungi Admin Utama.' };
+  await createSession(a.id);
+  await q('update admins set last_login = now() where id = $1', [a.id]);
+  redirect(a.must_change_password ? '/ganti-password' : '/admin');
 }
 
 export async function signOut() {
-  const sb = await createClient();
-  await sb.auth.signOut();
+  await destroySession();
   redirect('/login');
 }
 
@@ -70,12 +58,12 @@ const pwSchema = z.object({
 export async function changePassword(_: FormState, form: FormData): Promise<FormState> {
   const parsed = pwSchema.safeParse({ password: form.get('password'), confirm: form.get('confirm') });
   if (!parsed.success) return { error: parsed.error.issues[0].message };
-  const sb = await createClient();
-  const { data: { user } } = await sb.auth.getUser();
-  if (!user) redirect('/login');
+  const me = await requireAdmin({ allowMustChange: true });
   if (process.env.ADMIN_PASSWORD && parsed.data.password === process.env.ADMIN_PASSWORD) return { error: 'Pakai password baru yang berbeda dari password awal.' };
-  const { error } = await sb.auth.updateUser({ password: parsed.data.password });
-  if (error) return { error: `Gagal mengganti password: ${error.message}` };
-  await createAdminClient().from('profiles').update({ must_change_password: false }).eq('user_id', user.id);
+  await q('update admins set password_hash = $1, must_change_password = false where id = $2', [await hashPassword(parsed.data.password), me.id]);
+  // Keluarkan sesi lain milik admin ini, lalu buat sesi baru.
+  await q('delete from sessions where admin_id = $1', [me.id]);
+  await createSession(me.id);
   redirect('/admin');
 }
+

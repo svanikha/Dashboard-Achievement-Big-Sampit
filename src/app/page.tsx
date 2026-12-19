@@ -2,10 +2,10 @@ import Link from 'next/link';
 import { Badge, Chip, Empty, EstBadge, Panel, PanelTitle } from '@/components/ui';
 import { ExportButton, PrintButton } from '@/components/ExportButton';
 import { PageShell, SetupNeeded, SiteHeader } from '@/components/SiteHeader';
-import { loadDashboard, schemaMissing } from '@/lib/data';
+import { loadDashboard } from '@/lib/data';
 import { fmtDateTime, fmtValue, monthName, monthShort, nf, pct, rankColor } from '@/lib/format';
 import { kpiRanking, kpiSummary, overallRanking } from '@/lib/rankings';
-import { isConfigured } from '@/lib/supabase/env';
+import { isConfigured } from '@/lib/db';
 import type { Dashboard } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
@@ -19,8 +19,7 @@ export default async function Home({ searchParams }: { searchParams: SP }) {
   try {
     d = await loadDashboard(sp.periode);
   } catch (e) {
-    if (await schemaMissing()) return <SetupNeeded reason="schema" />;
-    throw e;
+    return <SetupNeeded reason="db" detail={(e as Error).message} />;
   }
   const q = (kpi: string) => `/?periode=${d.period}&kpi=${kpi}`;
   const sel = sp.kpi === 'overall' ? null : d.kpis.find((k) => k.code === sp.kpi) ?? d.kpis.find((k) => k.code === 'so_all') ?? d.kpis[0] ?? null;

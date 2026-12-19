@@ -1,13 +1,12 @@
-import { createClient } from '@/lib/supabase/server';
+import { q } from '@/lib/db';
 import { KpiClient } from './KpiClient';
 
 export const dynamic = 'force-dynamic';
 
 export default async function KpiPage() {
-  const sb = await createClient();
   const [kpis, series] = await Promise.all([
-    sb.from('kpis').select('id,code,name,unit,source,weight,sort,active').order('sort'),
-    sb.from('series').select('id,name,category,pattern,sort').order('sort'),
+    q<{ id: string; code: string; name: string; unit: string; source: string; weight: number; sort: number; active: boolean }>('select id, code, name, unit, source, weight, sort, active from kpis order by sort'),
+    q<{ id: string; name: string; category: string; pattern: string; sort: number }>('select id, name, category, pattern, sort from series order by sort'),
   ]);
-  return <KpiClient kpis={kpis.data ?? []} series={series.data ?? []} />;
+  return <KpiClient kpis={kpis} series={series} />;
 }

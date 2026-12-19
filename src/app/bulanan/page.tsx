@@ -6,8 +6,7 @@ import { Badge, Chip, Empty, Panel, PanelTitle } from '@/components/ui';
 import { daysInMonth, prevPeriod } from '@/lib/calc';
 import { isValidPeriod, loadAreas, loadComparison, loadMonthlyTrend } from '@/lib/data';
 import { jakartaToday, monthName, monthShort, monthShortYear } from '@/lib/format';
-import { isConfigured } from '@/lib/supabase/env';
-import { createClient } from '@/lib/supabase/server';
+import { isConfigured } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,9 +16,8 @@ export default async function BulananPage({ searchParams }: { searchParams: SP }
   if (!isConfigured()) return <SetupNeeded reason="env" />;
   const sp = await searchParams;
   const today = jakartaToday();
-  const sb = await createClient();
   const pickPeriod = isValidPeriod(sp.bulan) ? sp.bulan : today.period;
-  const { areas, trainers } = await loadAreas(sb, pickPeriod);
+  const { areas, trainers } = await loadAreas(pickPeriod);
   const pick = resolvePick(areas, trainers, sp.trainer, sp.area);
   const trend = await loadMonthlyTrend(pick.areaIds);
   const periods = trend.map((t) => t.period);

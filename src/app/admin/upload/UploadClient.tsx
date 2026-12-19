@@ -2,7 +2,7 @@
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Panel, PanelTitle } from '@/components/ui';
-import { createClient } from '@/lib/supabase/client';
+import { abortUpload, addAlias as addAliasAction, appendDailyRows, beginVerificationUpload, finishVerificationUpload, rollbackUpload, saveRekap as saveRekapAction } from '../actions';
 import { parseRekap, parseVerification, type AliasRef, type AreaRef, type RekapResult, type SeriesRule, type VerificationResult } from '@/lib/parse';
 import { fmtDateTime, fmtValue, monthName, monthShortYear, nf } from '@/lib/format';
 import { daysInMonth } from '@/lib/calc';
@@ -36,13 +36,6 @@ async function readFile(file: File): Promise<Loaded> {
   return { file, rows, matrix, headers: (matrix[0] ?? []).map((h) => String(h)) };
 }
 
-/** Simpan file asli di Supabase Storage (bucket privat). Gagal simpan file tidak menggagalkan upload data. */
-async function storeFile(sb: ReturnType<typeof createClient>, f: File, prefix: string) {
-  const path = `${prefix}/${Date.now()}-${f.name.replace(/[^\w.\-]+/g, '_')}`;
-  const { error } = await sb.storage.from('uploads').upload(path, f, { upsert: false });
-  return error ? null : path;
-}
-
 export function UploadClient(props: Props) {
   const router = useRouter();
   const [aliases, setAliases] = useState(props.aliases);
@@ -56,17 +49,15 @@ export function UploadClient(props: Props) {
   }, [props.today.period]);
 
   async function addAlias(text: string, areaId: string) {
-    const sb = createClient();
-    const { error } = await sb.from('aliases').upsert({ text: text.trim().toUpperCase(), area_id: areaId }, { onConflict: 'text' });
-    if (error) { setMsg({ error: `Gagal menyimpan alias: ${error.message}` }); return; }
+    const r = await addAliasAction(text, areaId);
+    if (r.error) { setMsg({ error: `Gagal menyimpan alias: ${r.error}` }); return; }
     setAliases((a) => [...a.filter((x) => x.text.toUpperCase() !== text.trim().toUpperCase()), { text: text.trim().toUpperCase(), area_id: areaId }]);
   }
 
   async function rollback(u: Upload) {
     if (!confirm(`Batalkan upload "${u.file_name ?? u.kind}" untuk ${monthName(u.period)}? Data dari upload ini akan dihapus dari dashboard.`)) return;
-    const sb = createClient();
-    const { error } = await sb.from('uploads').delete().eq('id', u.id);
-    if (error) setMsg({ error: `Gagal membatalkan: ${error.message}` });
+    const r = await rollbackUpload(u.id);
+    if (r.error) setMsg({ error: `Gagal membatalkan: ${r.error}` });
     else { setMsg({ ok: 'Upload dibatalkan. Dashboard sudah diperbarui.' }); router.refresh(); }
   }
 
@@ -169,30 +160,28 @@ function Uploader(p: Props & { onAlias: (t: string, a: string) => Promise<void>;
 
   async function saveVerification() {
     if (!loaded || !ver || months.length === 0) return;
-    const sb = createClient();
-    setBusy('Menyimpan file asli…');
-    const path = await storeFile(sb, loaded.file, months.length === 1 ? months[0].period : 'multi');
-    for (const m of months) {
-      setBusy(`Menyimpan ${monthName(m.period)}…`);
-      const { data: up, error } = await sb.from('uploads').insert({
-        kind: 'verification', period: m.period, file_name: loaded.file.name, storage_path: path, row_count: m.rows.length,
-        as_of_day: m.lastDay, summary: { hp: m.hp, iot: m.iot, mode }, created_by: p.me.id, created_by_name: p.me.name,
-      }).select('id').single();
-      if (error || !up) return p.onError(`Gagal menyimpan ${monthName(m.period)}: ${error?.message}`);
-      if (mode === 'replace') {
-        const { data: old } = await sb.from('uploads').select('id').eq('kind', 'verification').eq('period', m.period).eq('status', 'aktif').neq('id', up.id);
-        const ids = (old ?? []).map((o) => o.id);
-        if (ids.length) {
-          const del = await sb.from('daily_sales').delete().in('upload_id', ids);
-          if (del.error) { await sb.from('uploads').delete().eq('id', up.id); return p.onError(`Gagal mengganti data lama: ${del.error.message}`); }
-          await sb.from('uploads').update({ status: 'diganti' }).in('id', ids);
+    setBusy('Menyiapkan…');
+    const begin = await beginVerificationUpload({
+      fileName: loaded.file.name, mode,
+      months: months.map((m) => ({ period: m.period, lastDay: m.lastDay, hp: m.hp, iot: m.iot, rowCount: m.rows.length })),
+    });
+    if (begin.error || !begin.ids) { setBusy(null); return p.onError(`Gagal menyimpan: ${begin.error}`); }
+    const ids = Object.values(begin.ids);
+    try {
+      for (const m of months) {
+        const id = begin.ids[m.period];
+        for (let i = 0; i < m.rows.length; i += 2000) {
+          setBusy(`Menyimpan ${monthName(m.period)}… ${Math.min(100, Math.round(((i + 2000) / m.rows.length) * 100))}%`);
+          const r = await appendDailyRows(id, m.rows.slice(i, i + 2000));
+          if (r.error) throw new Error(r.error);
         }
       }
-      for (let i = 0; i < m.rows.length; i += 500) {
-        const chunk = m.rows.slice(i, i + 500).map((r) => ({ ...r, upload_id: up.id, period: m.period }));
-        const { error: e2 } = await sb.from('daily_sales').insert(chunk);
-        if (e2) { await sb.from('uploads').delete().eq('id', up.id); return p.onError(`Gagal menyimpan baris ${monthName(m.period)}: ${e2.message}`); }
-      }
+      const fin = await finishVerificationUpload(ids, mode);
+      if (fin.error) throw new Error(fin.error);
+    } catch (e) {
+      await abortUpload(ids);
+      setBusy(null);
+      return p.onError(`Gagal menyimpan, data lama tidak berubah: ${(e as Error).message}`);
     }
     setLoaded(null); setBusy(null);
     p.onDone(`Tersimpan: ${months.map((m) => `${monthName(m.period)} (HP ${nf(m.hp)}, IoT ${nf(m.iot)})`).join(', ')}. Dashboard sudah diperbarui.`);
@@ -201,34 +190,15 @@ function Uploader(p: Props & { onAlias: (t: string, a: string) => Promise<void>;
   async function saveRekap() {
     const r = rek?.r;
     if (!loaded || !r || !kpiId) return;
-    const rows = r.rows.filter((x) => x.area_id);
-    const sb = createClient();
     setBusy('Menyimpan…');
-    const path = await storeFile(sb, loaded.file, period);
-    const { data: up, error } = await sb.from('uploads').insert({
-      kind: 'rekap', period, kpi_id: kpiId, file_name: loaded.file.name, storage_path: path, row_count: r.rows.length, as_of_day: asOf,
-      summary: { areas: rows.length, total: rows.reduce((s, x) => s + x.actual, 0) }, created_by: p.me.id, created_by_name: p.me.name,
-    }).select('id').single();
-    if (error || !up) { setBusy(null); return p.onError(`Gagal menyimpan: ${error?.message}`); }
-    if (mode === 'replace') {
-      await sb.from('uploads').update({ status: 'diganti' }).eq('kind', 'rekap').eq('period', period).eq('kpi_id', kpiId).eq('status', 'aktif').neq('id', up.id);
-    }
-    // Gabungkan baris area yang sama (mode tambah menjumlahkan dengan nilai lama).
-    const agg = new Map<string, { actual: number; target: number | null }>();
-    rows.forEach((x) => { const a = agg.get(x.area_id!) ?? { actual: 0, target: null }; a.actual += x.actual; if (x.target != null) a.target = (a.target ?? 0) + x.target; agg.set(x.area_id!, a); });
-    let base: Record<string, number> = {};
-    if (mode === 'append') {
-      const { data } = await sb.from('actuals').select('area_id,value').eq('period', period).eq('kpi_id', kpiId);
-      base = Object.fromEntries((data ?? []).map((d) => [d.area_id, Number(d.value)]));
-    }
-    const { error: e2 } = await sb.from('actuals').upsert([...agg].map(([area_id, a]) => ({ period, area_id, kpi_id: kpiId, value: a.actual + (base[area_id] ?? 0), as_of_day: asOf, upload_id: up.id })));
-    if (e2) { await sb.from('uploads').delete().eq('id', up.id); setBusy(null); return p.onError(`Gagal menyimpan aktual: ${e2.message}`); }
-    if (saveTargets) {
-      const t = [...agg].filter(([, a]) => a.target != null).map(([area_id, a]) => ({ period, area_id, kpi_id: kpiId, value: a.target! }));
-      if (t.length) await sb.from('targets').upsert(t);
-    }
-    setLoaded(null); setBusy(null);
-    p.onDone(`Tersimpan: ${p.kpis.find((k) => k.id === kpiId)?.name} ${monthName(period)} untuk ${agg.size} area. Dashboard sudah diperbarui.`);
+    const res = await saveRekapAction({
+      period, kpiId, fileName: loaded.file.name, asOf, mode, saveTargets,
+      rows: r.rows.filter((x) => x.area_id).map((x) => ({ area_id: x.area_id!, actual: x.actual, target: x.target })),
+    });
+    setBusy(null);
+    if (res.error) return p.onError(`Gagal menyimpan: ${res.error}`);
+    setLoaded(null);
+    p.onDone(`Tersimpan: ${p.kpis.find((k) => k.id === kpiId)?.name} ${monthName(period)}. ${res.ok}`);
   }
 
   const canSave = !busy && loaded && (kind === 'verification' ? months.length > 0 : !!rek?.r && rek.r.rows.some((x) => x.area_id) && !!kpiId);

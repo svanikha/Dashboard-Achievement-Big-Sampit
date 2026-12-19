@@ -1,0 +1,189 @@
+/* Skema database. Dijalankan otomatis (idempoten) saat aplikasi pertama kali tersambung ke database,
+   jadi tidak ada SQL yang perlu dijalankan manual. Tambahkan perubahan baru di akhir sebagai langkah baru. */
+
+export const SCHEMA_VERSION = 1;
+
+export const SCHEMA_SQL = /* sql */ `
+create extension if not exists pgcrypto;
+
+create table if not exists areas (
+  id uuid primary key default gen_random_uuid(),
+  name text not null unique,
+  sort int not null default 0,
+  active boolean not null default true
+);
+
+create table if not exists people (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  kind text not null check (kind in ('sales', 'trainer')),
+  active boolean not null default true,
+  unique (name, kind)
+);
+
+-- Penugasan per bulan. Bulan tanpa baris memakai penugasan bulan terakhir sebelumnya.
+create table if not exists assignments (
+  period text not null check (period ~ '^\\d{4}-\\d{2}$'),
+  area_id uuid not null references areas(id) on delete cascade,
+  sales_id uuid references people(id) on delete set null,
+  trainer_id uuid references people(id) on delete set null,
+  primary key (period, area_id)
+);
+
+create table if not exists aliases (
+  id uuid primary key default gen_random_uuid(),
+  text text not null unique,
+  area_id uuid not null references areas(id) on delete cascade
+);
+
+create table if not exists kpis (
+  id uuid primary key default gen_random_uuid(),
+  code text not null unique,
+  name text not null,
+  unit text not null default 'unit' check (unit in ('unit', 'rupiah')),
+  source text not null default 'manual' check (source in ('so_hp', 'so_iot', 'manual')),
+  weight numeric not null default 1,
+  sort int not null default 0,
+  active boolean not null default true
+);
+
+create table if not exists series (
+  id uuid primary key default gen_random_uuid(),
+  name text not null unique,
+  category text not null check (category in ('HP', 'IoT')),
+  pattern text not null,
+  sort int not null default 0
+);
+
+create table if not exists settings (
+  id int primary key default 1 check (id = 1),
+  time_gone_mode text not null default 'auto' check (time_gone_mode in ('auto', 'manual')),
+  time_gone_manual numeric,
+  day_basis text not null default 'calendar' check (day_basis in ('calendar', 'workday')),
+  score_cap numeric not null default 1.5,
+  hide_non_trainer boolean not null default false,
+  exclude_pattern text not null default 'photocard|sticker|case|vooc|adapter|adaptor|cable|kabel|power ?bank|paper ?bag'
+);
+
+create table if not exists targets (
+  period text not null,
+  area_id uuid not null references areas(id) on delete cascade,
+  kpi_id uuid not null references kpis(id) on delete cascade,
+  value numeric not null default 0,
+  primary key (period, area_id, kpi_id)
+);
+
+create table if not exists admins (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  email text not null unique,
+  password_hash text not null,
+  role text not null default 'admin' check (role in ('admin_utama', 'admin')),
+  active boolean not null default true,
+  must_change_password boolean not null default true,
+  last_login timestamptz,
+  created_by uuid,
+  created_at timestamptz not null default now()
+);
+create unique index if not exists one_admin_utama on admins(role) where role = 'admin_utama';
+
+create table if not exists sessions (
+  token_hash text primary key,
+  admin_id uuid not null references admins(id) on delete cascade,
+  expires_at timestamptz not null,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists admin_audit (
+  id bigserial primary key,
+  actor_id uuid,
+  actor_name text,
+  action text not null,
+  target_email text,
+  at timestamptz not null default now()
+);
+
+create table if not exists uploads (
+  id uuid primary key default gen_random_uuid(),
+  kind text not null check (kind in ('verification', 'rekap')),
+  period text not null,
+  kpi_id uuid references kpis(id) on delete set null,
+  file_name text,
+  row_count int not null default 0,
+  as_of_day int,
+  summary jsonb not null default '{}'::jsonb,
+  status text not null default 'proses' check (status in ('proses', 'aktif', 'diganti')),
+  created_by uuid,
+  created_by_name text,
+  created_at timestamptz not null default now()
+);
+create index if not exists uploads_period_idx on uploads(period);
+
+-- Penjualan harian hasil Verification Data (diringkas per hari/area/seri/toko).
+create table if not exists daily_sales (
+  id bigserial primary key,
+  upload_id uuid not null references uploads(id) on delete cascade,
+  period text not null,
+  day int not null check (day between 1 and 31),
+  area_id uuid not null references areas(id) on delete cascade,
+  series text not null,
+  category text not null check (category in ('HP', 'IoT')),
+  store text not null default '',
+  qty numeric not null default 0
+);
+create index if not exists daily_sales_period_idx on daily_sales(period, area_id);
+create index if not exists daily_sales_upload_idx on daily_sales(upload_id);
+
+create table if not exists actuals (
+  period text not null,
+  area_id uuid not null references areas(id) on delete cascade,
+  kpi_id uuid not null references kpis(id) on delete cascade,
+  value numeric not null default 0,
+  as_of_day int,
+  upload_id uuid references uploads(id) on delete cascade,
+  primary key (period, area_id, kpi_id)
+);
+
+-- Hanya data upload berstatus aktif yang tampil di dashboard.
+create or replace view v_sales as
+  select d.* from daily_sales d join uploads u on u.id = d.upload_id where u.status = 'aktif';
+
+create table if not exists schema_meta (id int primary key default 1, version int not null);
+`;
+
+/** Data awal: hanya dimasukkan saat tabel masih kosong. Nama karyawan tidak disimpan di repo. */
+export const SEED_SQL = /* sql */ `
+insert into settings (id) values (1) on conflict (id) do nothing;
+
+insert into areas (name, sort)
+select * from (values
+  ('Pangkalanbun 1', 1), ('Pangkalanbun 2', 2), ('Lamandau', 3), ('Kasongan', 4), ('PKY 1', 5),
+  ('PKY 2', 6), ('Puruk Cahu', 7), ('Muara Teweh', 8), ('Gunung Mas', 9), ('Sampit Kota 1', 10)
+) v(name, sort) where not exists (select 1 from areas);
+
+insert into aliases (text, area_id)
+select v.alias, a.id from (values
+  ('PKY1', 'PKY 1'), ('PALANGKARAYA 1', 'PKY 1'), ('PKY2', 'PKY 2'), ('PALANGKARAYA 2', 'PKY 2'),
+  ('PANGKALAN BUN 1', 'Pangkalanbun 1'), ('PANGKALAN BUN 2', 'Pangkalanbun 2'), ('SAMPIT KOTA', 'Sampit Kota 1')
+) as v(alias, area) join areas a on a.name = v.area
+where not exists (select 1 from aliases)
+on conflict (text) do nothing;
+
+insert into kpis (code, name, unit, source, weight, sort)
+select * from (values
+  ('po_reno17', 'PO Reno17', 'unit', 'manual', 1, 1),
+  ('sell_in', 'Sell In All Type', 'rupiah', 'manual', 1, 2),
+  ('so_iot', 'Sell Out IoT', 'unit', 'so_iot', 1, 3),
+  ('so_all', 'Sell Out All Type', 'unit', 'so_hp', 1, 4)
+) v(code, name, unit, source, weight, sort) where not exists (select 1 from kpis);
+
+insert into series (name, category, pattern, sort)
+select * from (values
+  ('A Series', 'HP', '^A\\d', 1),
+  ('Reno Series', 'HP', '^Reno\\s?\\d', 2),
+  ('Find Series', 'HP', '^Find ', 3),
+  ('Pad Series', 'IoT', '^Pad', 4),
+  ('Watch Series', 'IoT', '^(Watch|Band)', 5),
+  ('Enco Series', 'IoT', '^Enco', 6)
+) v(name, category, pattern, sort) where not exists (select 1 from series);
+`;

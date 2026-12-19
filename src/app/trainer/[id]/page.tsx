@@ -7,7 +7,7 @@ import { ach, estAch, estActual } from '@/lib/calc';
 import { loadDashboard } from '@/lib/data';
 import { fmtValue, monthName, pct } from '@/lib/format';
 import { kpiSummary, overallRanking } from '@/lib/rankings';
-import { isConfigured } from '@/lib/supabase/env';
+import { isConfigured } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
 

@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Panel, PanelTitle } from '@/components/ui';
-import { createClient } from '@/lib/supabase/client';
+import { saveSettings } from '../actions';
 import type { Settings } from '@/lib/types';
 
 export function SettingsForm({ s }: { s: Settings }) {
@@ -12,14 +12,14 @@ export function SettingsForm({ s }: { s: Settings }) {
   const row = 'flex flex-col gap-1.5 text-sm font-bold text-blue-dark';
 
   async function save() {
-    try { if (v.exclude_pattern) new RegExp(v.exclude_pattern, 'i'); } catch { return setMsg({ error: 'Pola aksesoris tidak valid.' }); }
     const manual = v.time_gone_manual === '' ? null : Number(v.time_gone_manual) / 100;
     if (v.time_gone_mode === 'manual' && !(manual && manual > 0 && manual <= 1)) return setMsg({ error: 'Isi Time Gone manual antara 1 dan 100.' });
-    const { error } = await createClient().from('settings').update({
+    const r = await saveSettings({
       time_gone_mode: v.time_gone_mode, time_gone_manual: manual, day_basis: v.day_basis,
       score_cap: Number(v.score_cap) / 100 || 1.5, hide_non_trainer: v.hide_non_trainer, exclude_pattern: v.exclude_pattern,
-    }).eq('id', 1);
-    if (error) setMsg({ error: `Gagal: ${error.message}` }); else { setMsg({ ok: 'Pengaturan tersimpan.' }); router.refresh(); }
+    });
+    setMsg(r);
+    if (!r.error) router.refresh();
   }
 
   return (
