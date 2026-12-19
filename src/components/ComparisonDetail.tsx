@@ -84,8 +84,8 @@ export function ComparisonDetail({ c, areaNames, idPrefix = 'cmp' }: { c: Compar
                       <XAxis dataKey="d" tick={{ fontSize: 11, fill: '#3A4766' }} interval="preserveStartEnd" />
                       <YAxis tick={{ fontSize: 11, fill: '#5A6785' }} allowDecimals={false} />
                       <Tooltip labelFormatter={(d) => `Tanggal ${d}`} formatter={(v, name) => [nf(Number(v)), name === 'cur' ? curL : prevL]} />
-                      <Line isAnimationActive={false} type="monotone" dataKey="prev" stroke={PREV} strokeWidth={2.5} dot={false} connectNulls />
-                      <Line isAnimationActive={false} type="monotone" dataKey="cur" stroke={CUR} strokeWidth={3} dot={false} />
+                      <Line animationDuration={600} animationEasing="ease-out" type="monotone" dataKey="prev" stroke={PREV} strokeWidth={2.5} dot={false} connectNulls />
+                      <Line animationDuration={600} animationEasing="ease-out" type="monotone" dataKey="cur" stroke={CUR} strokeWidth={3} dot={false} />
                     </LineChart>
                   ) : (
                     <BarChart data={weekData} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
@@ -93,8 +93,8 @@ export function ComparisonDetail({ c, areaNames, idPrefix = 'cmp' }: { c: Compar
                       <XAxis dataKey="w" tick={{ fontSize: 11, fill: '#3A4766' }} />
                       <YAxis tick={{ fontSize: 11, fill: '#5A6785' }} allowDecimals={false} />
                       <Tooltip formatter={(v, name) => [nf(Number(v)), name === 'cur' ? curL : prevL]} />
-                      <Bar isAnimationActive={false} dataKey="prev" fill={PREV} radius={[4, 4, 0, 0]} />
-                      <Bar isAnimationActive={false} dataKey="cur" fill={CUR} radius={[4, 4, 0, 0]} />
+                      <Bar animationDuration={600} animationEasing="ease-out" dataKey="prev" fill={PREV} radius={[4, 4, 0, 0]} />
+                      <Bar animationDuration={600} animationEasing="ease-out" dataKey="cur" fill={CUR} radius={[4, 4, 0, 0]} />
                     </BarChart>
                   )}
                 </ResponsiveContainer>
@@ -177,8 +177,8 @@ export function ComparisonDetail({ c, areaNames, idPrefix = 'cmp' }: { c: Compar
               <YAxis tick={{ fontSize: 11, fill: '#5A6785' }} allowDecimals={false} />
               <Tooltip formatter={(v, name) => [nf(Number(v)), name === 'cur' ? curL : prevL]} />
               <Legend formatter={(v) => (v === 'cur' ? `${curL} ${range}` : `${prevL} ${range}`)} />
-              <Bar isAnimationActive={false} dataKey="prev" fill={PREV} radius={[4, 4, 0, 0]} />
-              <Bar isAnimationActive={false} dataKey="cur" fill={CUR} radius={[4, 4, 0, 0]}><LabelList dataKey="g" position="top" fontSize={11} fill="#2350B5" /></Bar>
+              <Bar animationDuration={600} animationEasing="ease-out" dataKey="prev" fill={PREV} radius={[4, 4, 0, 0]} />
+              <Bar animationDuration={600} animationEasing="ease-out" dataKey="cur" fill={CUR} radius={[4, 4, 0, 0]}><LabelList dataKey="g" position="top" fontSize={11} fill="#2350B5" /></Bar>
             </BarChart>
           </ResponsiveContainer>
         </div>

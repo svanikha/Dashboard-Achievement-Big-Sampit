@@ -1,0 +1,16 @@
+import 'server-only';
+import { unstable_cache } from 'next/cache';
+import { loadAreas, loadComparison, loadDashboard, loadMonthlyTrend } from './data';
+
+/**
+ * Data halaman publik disimpan di cache Vercel supaya pindah periode/KPI/area terasa instan
+ * dan tidak perlu membangunkan database. Cache dibuang setiap admin menyimpan (tag DATA_TAG),
+ * dan paling lama 5 menit untuk berjaga pergantian hari/bulan.
+ */
+export const DATA_TAG = 'dashboard-data';
+const opts = { tags: [DATA_TAG], revalidate: 300 };
+
+export const cachedDashboard = unstable_cache(loadDashboard, ['dashboard'], opts);
+export const cachedComparison = unstable_cache(loadComparison, ['comparison'], opts);
+export const cachedMonthlyTrend = unstable_cache(loadMonthlyTrend, ['monthly-trend'], opts);
+export const cachedAreas = unstable_cache((period: string) => loadAreas(period), ['areas'], opts);

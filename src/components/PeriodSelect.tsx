@@ -1,6 +1,7 @@
 'use client';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { monthName } from '@/lib/format';
+import { startProgress } from './TopProgress';
 
 export function PeriodSelect({ value, periods, param = 'periode', label = 'Periode' }: { value: string; periods: string[]; param?: string; label?: string }) {
   const router = useRouter();
@@ -14,7 +15,8 @@ export function PeriodSelect({ value, periods, param = 'periode', label = 'Perio
         onChange={(e) => {
           const q = new URLSearchParams(sp.toString());
           q.set(param, e.target.value);
-          router.push(`${pathname}?${q.toString()}`);
+          startProgress();
+          router.push(`${pathname}?${q.toString()}`, { scroll: false });
         }}
         className="h-11 rounded-full border-2 border-blue-line bg-white px-3 text-ink"
       >

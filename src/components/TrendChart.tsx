@@ -15,7 +15,7 @@ export function TrendChart({ data, cat, selected, compare }: { data: Pt[]; cat: 
           <YAxis tick={{ fontSize: 11, fill: '#5A6785' }} allowDecimals={false} />
           <Tooltip formatter={(v) => [`${nf(Number(v))} unit`, cat]} />
           <Line
-            isAnimationActive={false}
+            animationDuration={600} animationEasing="ease-out"
             type="monotone"
             dataKey={cat}
             stroke="#2F63D1"

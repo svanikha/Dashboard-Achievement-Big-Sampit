@@ -4,7 +4,8 @@ import { PageShell, SetupNeeded, SiteHeader } from '@/components/SiteHeader';
 import { TrendChart } from '@/components/TrendChart';
 import { Badge, Chip, Empty, Panel, PanelTitle } from '@/components/ui';
 import { daysInMonth, prevPeriod } from '@/lib/calc';
-import { isValidPeriod, loadAreas, loadComparison, loadMonthlyTrend } from '@/lib/data';
+import { isValidPeriod } from '@/lib/data';
+import { cachedAreas as loadAreas, cachedComparison as loadComparison, cachedMonthlyTrend as loadMonthlyTrend } from '@/lib/cached';
 import { jakartaToday, monthName, monthShort, monthShortYear } from '@/lib/format';
 import { isConfigured } from '@/lib/db';
 

@@ -4,7 +4,7 @@ import { PrintButton } from '@/components/ExportButton';
 import { PageShell, SetupNeeded, SiteHeader } from '@/components/SiteHeader';
 import { Badge, EstBadge } from '@/components/ui';
 import { dvdN, prevPeriod } from '@/lib/calc';
-import { loadComparison, loadDashboard } from '@/lib/data';
+import { cachedComparison as loadComparison, cachedDashboard as loadDashboard } from '@/lib/cached';
 import { fmtValue, monthName, monthShort, pct } from '@/lib/format';
 import { kpiSummary } from '@/lib/rankings';
 import { isConfigured } from '@/lib/db';

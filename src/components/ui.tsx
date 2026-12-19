@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { estColor, pct } from '@/lib/format';
+import { LinkPending } from './LinkPending';
 
 export function CatLogo({ size = 44 }: { size?: number }) {
   return (
@@ -51,9 +52,10 @@ export function PillLink({ href, children, solid = false }: { href: string; chil
   return (
     <Link
       href={href}
-      className={`inline-flex h-11 items-center rounded-full px-[18px] text-[13px] font-bold no-underline ${solid ? 'bg-blue text-white tracking-wide hover:text-white' : 'border-2 border-blue-line bg-white text-blue-dark'}`}
+      className={`inline-flex h-11 items-center rounded-full px-[18px] text-[13px] font-bold no-underline transition-colors duration-200 active:scale-[0.97] ${solid ? 'bg-blue text-white tracking-wide hover:text-white' : 'border-2 border-blue-line bg-white text-blue-dark'}`}
     >
       {children}
+      <LinkPending />
     </Link>
   );
 }
@@ -64,9 +66,10 @@ export function Chip({ href, active, children }: { href: string; active: boolean
       href={href}
       scroll={false}
       aria-current={active ? 'true' : undefined}
-      className={`inline-flex min-h-11 items-center rounded-full border-2 border-blue-line px-4 text-sm font-bold no-underline ${active ? 'bg-blue text-white hover:text-white' : 'bg-white text-blue-dark'}`}
+      className={`inline-flex min-h-11 items-center rounded-full border-2 border-blue-line px-4 text-sm font-bold no-underline transition-colors duration-200 active:scale-[0.97] ${active ? 'bg-blue text-white hover:text-white' : 'bg-white text-blue-dark hover:bg-tint'}`}
     >
       {children}
+      <LinkPending />
     </Link>
   );
 }
