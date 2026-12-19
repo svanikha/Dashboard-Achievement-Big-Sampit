@@ -161,6 +161,7 @@ describe('PC (promoter)', () => {
     expect(list.map((x) => x.name).sort()).toEqual(['BUDI', 'SITI']);
     expect(list.find((x) => x.name === 'SITI')?.units).toBe(2);
     expect(list.find((x) => x.name === 'BUDI')?.units).toBe(0);
+    expect(list.find((x) => x.name === 'SITI')?.series).toEqual({ 'A Series': 2 });
   });
 });
 

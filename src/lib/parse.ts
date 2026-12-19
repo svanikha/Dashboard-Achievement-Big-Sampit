@@ -7,7 +7,8 @@ export type AliasRef = { text: string; area_id: string };
 
 export type DailyRow = { day: number; area_id: string; series: string; category: 'HP' | 'IoT'; store: string; qty: number };
 
-export type PromoterUnits = { name: string; units: number };
+/** units = unit HP, iot = unit IoT, series = unit per seri, store = toko tempat paling banyak scan. */
+export type PromoterUnits = { name: string; units: number; iot: number; series: Record<string, number>; store: string; stores?: Record<string, number> };
 /** promoters: promoter (Position = Promoter) per area_id yang men-scan di bulan itu, dengan unit HP-nya. */
 export type MonthData = { period: string; lastDay: number; hp: number; iot: number; rows: DailyRow[]; promoters: Record<string, PromoterUnits[]> };
 
@@ -162,9 +163,16 @@ export function parseVerification(
         const PM = months[per] ??= { period: per, lastDay: 0, hp: 0, iot: 0, rows: [], promoters: {}, idx: new Map() };
         const list = (PM.promoters[pArea] ??= []);
         let pr = list.find((x) => norm(x.name) === norm(pName));
-        if (!pr) { pr = { name: pName, units: 0 }; list.push(pr); }
+        if (!pr) { pr = { name: pName, units: 0, iot: 0, series: {}, store: '', stores: {} }; list.push(pr); }
         const pq = get('Qty');
-        if (classify(get('Marketing Name'))?.category === 'HP') pr.units += pq == null || pq === '' ? 1 : Number(pq) || 0;
+        const pn = pq == null || pq === '' ? 1 : Number(pq) || 0;
+        const pr0 = classify(get('Marketing Name'));
+        if (pr0) {
+          if (pr0.category === 'HP') pr.units += pn; else pr.iot += pn;
+          pr.series[pr0.name] = (pr.series[pr0.name] || 0) + pn;
+          const st = cleanStore(get('Store Name'));
+          pr.stores![st] = (pr.stores![st] || 0) + pn;
+        }
       }
     }
     const qRaw = get('Qty');
@@ -198,7 +206,15 @@ export function parseVerification(
   }
   const out: Record<string, MonthData> = {};
   // Bulan yang hanya berisi scan promoter tanpa penjualan HP/IoT tidak ikut (supaya tidak mengganti data bulan itu).
-  for (const [k, { idx: _idx, ...m }] of Object.entries(months)) { void _idx; if (m.rows.length) out[k] = m; }
+  for (const [k, { idx: _idx, ...m }] of Object.entries(months)) {
+    void _idx;
+    if (!m.rows.length) continue;
+    for (const list of Object.values(m.promoters)) for (const pr of list) {
+      pr.store = Object.entries(pr.stores ?? {}).sort((x, y) => y[1] - x[1])[0]?.[0] ?? '';
+      delete pr.stores;
+    }
+    out[k] = m;
+  }
   return { months: out, unknownAreas, notCounted, notCountedQty, execs, excluded, skipped, used };
 }
 

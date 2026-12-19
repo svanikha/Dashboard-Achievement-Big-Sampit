@@ -202,7 +202,7 @@ function Uploader(p: Props & { onAlias: (t: string, a: string) => Promise<void>;
       fileName: loaded.file.name, mode,
       months: months.map((m) => ({
         period: m.period, lastDay: m.lastDay, hp: m.hp, iot: m.iot, rowCount: m.rows.length,
-        promoters: Object.entries(m.promoters).flatMap(([area_id, list]) => list.map((x) => ({ area_id, name: x.name, units: x.units }))),
+        promoters: Object.entries(m.promoters).flatMap(([area_id, list]) => list.map((x) => ({ area_id, name: x.name, units: x.units, iot: x.iot, series: x.series, store: x.store }))),
       })),
     });
     if (begin.error || !begin.ids) { setBusy(null); return p.onError(`Gagal menyimpan: ${begin.error}`); }

@@ -1,10 +1,11 @@
 import { AreaPicker, resolvePick } from '@/components/AreaPicker';
 import { ComparisonDetail } from '@/components/ComparisonDetail';
 import { PrintButton } from '@/components/ExportButton';
+import { PromoterRanking } from '@/components/PromoterRanking';
 import { PageShell, SetupNeeded, SiteHeader } from '@/components/SiteHeader';
 import { Badge, EstBadge } from '@/components/ui';
 import { dvdN, prevPeriod } from '@/lib/calc';
-import { cachedComparison as loadComparison, cachedDashboard as loadDashboard } from '@/lib/cached';
+import { cachedComparison as loadComparison, cachedDashboard as loadDashboard, cachedPromoters as loadPromoters } from '@/lib/cached';
 import { fmtValue, monthName, monthShort, pct } from '@/lib/format';
 import { kpiSummary } from '@/lib/rankings';
 import { isConfigured } from '@/lib/db';
@@ -20,7 +21,7 @@ export default async function AreaPage({ searchParams }: { searchParams: SP }) {
   const pick = resolvePick(d.areas, d.trainers, sp.trainer, sp.area);
   const prev = prevPeriod(d.period);
   const n = dvdN(d.lastDay, prev);
-  const cmp = await loadComparison(d.period, prev, pick.areaIds, n);
+  const [cmp, promoters] = await Promise.all([loadComparison(d.period, prev, pick.areaIds, n), loadPromoters(d.period, pick.areaIds)]);
   const href = (q: { trainer?: string; area?: string }) => {
     const p = new URLSearchParams({ periode: d.period });
     if (q.trainer) p.set('trainer', q.trainer);
@@ -60,6 +61,7 @@ export default async function AreaPage({ searchParams }: { searchParams: SP }) {
       </div>
 
       <ComparisonDetail c={cmp} areaNames={areaNames} idPrefix="area" />
+      <PromoterRanking data={promoters} areaNames={areaNames} showArea={pick.areaIds.length > 1} period={d.period} />
       <div className="no-print flex justify-end"><PrintButton /></div>
     </PageShell>
   );
