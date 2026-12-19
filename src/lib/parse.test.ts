@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanStore, isPreorder, parsePreorder, isReportHarian, isVerificationHeaders, parseRekap, parseVerification, toDate, type SeriesRule } from './parse';
+import { cleanStore, isPreorder, parsePreorder, isReportHarian, isVerificationHeaders, parseRekap, parseVerification, toDate, isSellIn, parseSellIn, type SeriesRule } from './parse';
 
 const areas = [{ id: 'pky1', name: 'PKY 1' }, { id: 'kas', name: 'Kasongan' }];
 const aliases = [{ text: 'PKY1', area_id: 'pky1' }];
@@ -161,5 +161,34 @@ describe('PC (promoter)', () => {
     expect(list.map((x) => x.name).sort()).toEqual(['BUDI', 'SITI']);
     expect(list.find((x) => x.name === 'SITI')?.units).toBe(2);
     expect(list.find((x) => x.name === 'BUDI')?.units).toBe(0);
+  });
+});
+
+describe('Sell In (Sales order IMEI)', () => {
+  it('menjumlah Billing Piece Price unit HP, tanpa DEMO, IoT dan order batal', () => {
+    const series: SeriesRule[] = [
+      { name: 'A Series', category: 'HP', pattern: '^A\\d' },
+      { name: 'Reno Series', category: 'HP', pattern: '^Reno\\s?\\d' },
+      { name: 'Enco Series', category: 'IoT', pattern: '^Enco' },
+    ];
+    const row = (area: string, model: string, price: number, time = '2026-12-05 10:00:00', status = 'To be Signed') => ({
+      'Receiving warehouse Sales Organization': area, 'Goods Version': model, 'Billing Piece Price': price, 'Ordering Time': time, 'Order Status': status,
+    });
+    const rows = [
+      row('PKY 1', 'A6c 4+64', 2617000), row('PKY 1', 'RENO17 F 5G 8+128', 5999000, '2026-12-17 09:00:00'),
+      row('PKY 1', 'RENO17 F 5G 8+128 (DEMO)', 5999000), row('PKY 1', 'OPPO ENCO BUDS3', 270000),
+      row('PKY 1', 'A6c 4+64', 2617000, '2026-12-06 10:00:00', 'Cancelled'), row('PKY 1', 'A6c 4+64', 2617000, '2026-11-30 10:00:00'),
+      row('KAPUAS', 'A6c 4+64', 2617000),
+    ];
+    expect(isSellIn(Object.keys(rows[0]).concat('Billing Piece Price'))).toBe(true);
+    const r = parseSellIn(rows, { areas: [{ id: 'a1', name: 'PKY 1' }], aliases: [], series, excludePattern: '' });
+    expect(r.period).toBe('2026-12');
+    expect(r.lastDay).toBe(17);
+    expect(r.rows.find((x) => x.area_id === 'a1')?.actual).toBe(2617000 + 5999000);
+    expect(r.excluded['unit DEMO'].units).toBe(1);
+    expect(r.excluded['Enco Series (bukan HP)'].value).toBe(270000);
+    expect(r.excluded['dibatalkan'].units).toBe(1);
+    expect(r.otherMonths).toBe(1);
+    expect(r.unknownAreas).toEqual(['KAPUAS']);
   });
 });
