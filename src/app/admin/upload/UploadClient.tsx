@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Panel, PanelTitle } from '@/components/ui';
 import { abortUpload, addAlias as addAliasAction, appendDailyRows, beginVerificationUpload, finishVerificationUpload, rollbackUpload, saveRekap as saveRekapAction } from '../actions';
-import { isVerificationHeaders, parseRekap, parseVerification, type AliasRef, type AreaRef, type RekapResult, type SeriesRule, type VerificationResult } from '@/lib/parse';
+import { isKnownHeaders, isPreorder, isVerificationHeaders, parsePreorder, preorderKey, parseRekap, parseVerification, type PreorderResult, type AliasRef, type AreaRef, type RekapResult, type SeriesRule, type VerificationResult } from '@/lib/parse';
 import { fmtDateTime, fmtValue, monthName, monthShortYear, nf } from '@/lib/format';
 import { daysInMonth } from '@/lib/calc';
 
@@ -39,7 +39,7 @@ async function readFile(file: File): Promise<Loaded> {
     for (let c = r.s.c; c <= r.e.c; c++) out.push(String(sh[XLSX.utils.encode_cell({ r: r.s.r, c })]?.v ?? ''));
     return out;
   };
-  const name = wb.SheetNames.find((n) => isVerificationHeaders(headerOf(n))) ?? wb.SheetNames[0];
+  const name = wb.SheetNames.find((n) => isKnownHeaders(headerOf(n))) ?? wb.SheetNames[0];
   const ws = wb.Sheets[name];
   const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(ws, { defval: '', raw: true });
   const matrix = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, defval: '', raw: true });
@@ -150,6 +150,14 @@ function Uploader(p: Props & { onAlias: (t: string, a: string) => Promise<void>;
       setLoaded(l);
       const isVer = isVerificationHeaders(l.headers);
       setKind(isVer ? 'verification' : 'rekap');
+      if (isPreorder(l.headers)) {
+        // Pilih KPI yang namanya cocok dengan aktivitas booking terbanyak, lalu isi periode & tanggal dari file.
+        const best = p.kpis
+          .map((k) => ({ k, r: parsePreorder(l.rows, { areas: p.areas, aliases: p.aliases, kpiName: k.name }) }))
+          .filter((x) => preorderKey(x.k.name) && x.r.counted > 0)
+          .sort((a, b) => b.r.counted - a.r.counted)[0];
+        if (best) { setKpiId(best.k.id); setPeriod(best.r.period); setAsOf(best.r.lastDay); setSaveTargets(false); }
+      }
     } catch (e) {
       p.onError(`File tidak bisa dibaca: ${(e as Error).message}`);
     } finally { setBusy(null); }
@@ -160,10 +168,16 @@ function Uploader(p: Props & { onAlias: (t: string, a: string) => Promise<void>;
     return parseVerification(loaded.rows, { areas: p.areas, aliases: p.aliases, series: p.series, excludePattern: p.excludePattern });
   }, [loaded, kind, p.areas, p.aliases, p.series, p.excludePattern]);
 
-  const rek: { r?: RekapResult; error?: string } | null = useMemo(() => {
+  const pre = !!loaded && kind === 'rekap' && isPreorder(loaded.headers);
+  const rek: { r?: RekapResult | PreorderResult; error?: string } | null = useMemo(() => {
     if (!loaded || kind !== 'rekap') return null;
+    if (isPreorder(loaded.headers)) {
+      const k = p.kpis.find((x) => x.id === kpiId);
+      const r = parsePreorder(loaded.rows, { areas: p.areas, aliases: p.aliases, kpiName: k?.name ?? '' });
+      return r.counted > 0 ? { r } : { error: `Tidak ada booking yang cocok dengan KPI "${k?.name ?? '-'}". Pilih KPI pre-order yang sesuai (nama KPI harus memuat nama aktivitas, mis. PO Reno17).` };
+    }
     try { return { r: parseRekap(loaded.matrix, { areas: p.areas, aliases: p.aliases }) }; } catch (e) { return { error: (e as Error).message }; }
-  }, [loaded, kind, p.areas, p.aliases]);
+  }, [loaded, kind, kpiId, p.kpis, p.areas, p.aliases]);
 
   const unknown = ver ? Object.keys(ver.unknownAreas) : rek?.r?.unknownAreas ?? [];
   const months = ver ? Object.values(ver.months).sort((a, b) => a.period.localeCompare(b.period)) : [];
@@ -223,7 +237,7 @@ function Uploader(p: Props & { onAlias: (t: string, a: string) => Promise<void>;
       >
         <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#2F63D1" strokeWidth="2" aria-hidden="true"><path d="M12 16V4m0 0l-5 5m5-5l5 5M4 20h16" /></svg>
         <span className="text-base font-extrabold text-blue-dark">{loaded ? loaded.file.name : 'Tarik file ke sini, atau klik untuk memilih'}</span>
-        <span className="text-xs text-muted">Verification Data atau REPORT HARIAN (Sell Out) terbaca otomatis. File rekap PO / Sell In: kolom Region, Sales, Target, Qty / Nilai.</span>
+        <span className="text-xs text-muted">Verification Data atau REPORT HARIAN (Sell Out) terbaca otomatis. File pre-order (Booking Order) dan rekap PO / Sell In (kolom Region, Sales, Target, Qty / Nilai) juga bisa.</span>
         <input type="file" accept=".xlsx,.xls,.csv" className="sr-only" onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
       </label>
 
@@ -315,6 +329,13 @@ function Uploader(p: Props & { onAlias: (t: string, a: string) => Promise<void>;
           {rek?.error && <p className="m-0 rounded-xl bg-brown-tint px-3 py-2 text-sm font-semibold text-brown">{rek.error}</p>}
           {rek?.r && (
             <div className="overflow-x-auto">
+              {pre && 'counted' in rek.r && (
+                <p className="mt-0 text-sm">File pre-order: <b>{nf(rek.r.counted)} booking</b> {monthName(rek.r.period)} s/d tgl {rek.r.lastDay} dihitung
+                  {rek.r.cancelled > 0 && <> · {nf(rek.r.cancelled)} dibatalkan tidak dihitung</>}
+                  {rek.r.otherMonths > 0 && <> · {nf(rek.r.otherMonths)} booking bulan lain dilewati</>}
+                  {Object.keys(rek.r.otherActivities).length > 0 && <> · aktivitas lain tidak dihitung: {Object.entries(rek.r.otherActivities).map(([a, n]) => `${a} (${n})`).join(', ')}</>}.
+                </p>
+              )}
               <p className="mt-0 text-xs text-muted">Header di baris {rek.r.headerRow} · kolom aktual: <b>{rek.r.actualColumn}</b>{rek.r.targetColumn && <> · kolom target: <b>{rek.r.targetColumn}</b></>}</p>
               <table className="t compact min-w-[560px]">
                 <thead><tr><th className="text-left">Region di file</th><th className="text-left">Area</th><th className="text-left">Sales</th><th className="num">Target</th><th className="num">Aktual</th></tr></thead>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanStore, isReportHarian, isVerificationHeaders, parseRekap, parseVerification, toDate, type SeriesRule } from './parse';
+import { cleanStore, isPreorder, parsePreorder, isReportHarian, isVerificationHeaders, parseRekap, parseVerification, toDate, type SeriesRule } from './parse';
 
 const areas = [{ id: 'pky1', name: 'PKY 1' }, { id: 'kas', name: 'Kasongan' }];
 const aliases = [{ text: 'PKY1', area_id: 'pky1' }];
@@ -121,5 +121,30 @@ describe('REPORT HARIAN', () => {
     expect(r.excluded['Unit demo yang discan Sales Support']).toBe(1);
     expect(r.execs.a1).toEqual({ HERI: 1 });
     expect(m.rows.find((x) => x.series === 'Watch Series')?.store).toBe('ERAFONE P.RAYA 03');
+  });
+});
+
+describe('pre-order', () => {
+  const areas = [{ id: 'a1', name: 'PKY 1' }, { id: 'a2', name: 'Lamandau' }];
+  const b = (act: string, area: string, time: string, status = 'Pending pick-up') => ({
+    'Booking Activity Name': act, 'L9 Organization': area, 'Booking Time': time, Status: status, 'Booking Quantity': 1,
+  });
+  it('menghitung booking aktivitas yang cocok, bulan terbaru, tanpa yang dibatalkan', () => {
+    const r = parsePreorder([
+      b('(ID) PRE ORDER RENO17 SERIES', 'PKY 1', '2026-12-02 10:00:00'),
+      b('(ID) PRE ORDER RENO17 SERIES', 'PKY 1', '2026-12-18 20:28:47'),
+      b('(ID) PRE ORDER RENO17 SERIES', 'LAMANDAU', '2026-12-05 10:00:00', 'Cancelled'),
+      b('(ID) PRE ORDER RENO17 SERIES', 'KAPUAS', '2026-12-05 10:00:00'),
+      b('(ID) PRE ORDER RENO17 SERIES', 'PKY 1', '2026-11-30 10:00:00'),
+      b('(ID) PRE ORDER WATCH 5', 'PKY 1', '2026-12-05 10:00:00'),
+    ], { areas, aliases: [], kpiName: 'PO Reno17' });
+    expect(isPreorder(['Booking Activity Name', 'L9 Organization'])).toBe(true);
+    expect(r.period).toBe('2026-12');
+    expect(r.lastDay).toBe(18);
+    expect(r.rows.find((x) => x.area_id === 'a1')?.actual).toBe(2);
+    expect(r.cancelled).toBe(1);
+    expect(r.otherMonths).toBe(1);
+    expect(r.unknownAreas).toEqual(['KAPUAS']);
+    expect(r.otherActivities).toEqual({ '(ID) PRE ORDER WATCH 5': 1 });
   });
 });

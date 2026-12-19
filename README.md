@@ -41,6 +41,8 @@ File diparsing di browser admin, lalu hanya ringkasan per hari/area/seri/toko ya
 
 **Unit yang tidak dihitung (kedua format):** scan `SYSTEM 24 HR AUTO SOLD` dan semua scan dengan posisi Sales Support (unit demo). Jumlahnya ditampilkan di pratinjau upload.
 
+**Pre-order (Booking Order, PO Reno17).** Satu baris per booking. Area = `L9 Organization`, tanggal = `Booking Time`. Dihitung: `Booking Activity Name` yang memuat nama KPI tanpa "PO" (mis. KPI "PO Reno17" ↔ "(ID) PRE ORDER RENO17 SERIES"), status bukan Cancelled, bulan terbaru di file. KPI, periode, dan tanggal data terisi otomatis. Dicek dengan file 18 Des: 74 booking s/d 17 Des, sama dengan rekap.
+
 **Rekap (PO Reno17, Sell In, KPI manual lain).** Satu sheet dengan baris header berisi `Region`/`Area`, kolom aktual (`Qty`, `Aktual`, `Nilai`, …), opsional `Sales` dan `Target`. Baris total (SAMPIT BIG) dilewati. Format file PO dan Sell In asli belum ada; begitu contohnya ada, parser khusus bisa ditambahkan.
 
 ## Setup (sekali saja)
