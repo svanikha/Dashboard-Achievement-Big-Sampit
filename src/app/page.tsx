@@ -5,8 +5,11 @@ import { Badge, Chip, Empty, EstBadge, Panel, PanelTitle } from '@/components/ui
 import { ExportButton, PrintButton } from '@/components/ExportButton';
 import { PcCoverage } from '@/components/PcCoverage';
 import { PcProductRanking } from '@/components/PcProductRanking';
+import { HomeDaily } from '@/components/HomeDaily';
+import { PcNosell } from '@/components/PcNosell';
+import { PcContribution } from '@/components/PcContribution';
 import { PageShell, SetupNeeded, SiteHeader } from '@/components/SiteHeader';
-import { cachedDashboard as loadDashboard, cachedPcProduct } from '@/lib/cached';
+import { cachedDashboard as loadDashboard, cachedHomeExtras, cachedPcProduct } from '@/lib/cached';
 import { fmtDateTime, fmtValue, monthName, monthShort, nf, pct, rankColor } from '@/lib/format';
 import { kpiRanking, kpiSummary, overallRanking } from '@/lib/rankings';
 import { isConfigured } from '@/lib/db';
@@ -38,7 +41,7 @@ export default async function Home({ searchParams }: { searchParams: SP }) {
   const product = poKpi ? poKpi.name.replace(/^\s*(PO|PRE ?ORDER)\b\s*/i, '').trim() : '';
   const pcTab = sp.kpi === 'pc' && !!product;
   const sel = sp.kpi === 'overall' || pcTab ? null : d.kpis.find((k) => k.code === sp.kpi) ?? d.kpis.find((k) => k.code === 'so_all') ?? d.kpis[0] ?? null;
-  const pcData = pcTab ? await cachedPcProduct(d.period, product, poKpi!.id) : null;
+  const [pcData, extras] = await Promise.all([pcTab ? cachedPcProduct(d.period, product, poKpi!.id) : null, cachedHomeExtras(d.period)]);
   const tgPct = Math.round(d.timeGone * 100);
 
   return (
@@ -95,7 +98,11 @@ export default async function Home({ searchParams }: { searchParams: SP }) {
 
       {pcData ? <PcProductRanking d={d} data={pcData} /> : sel ? <KpiTables d={d} kpiId={sel.id} /> : <OverallTables d={d} />}
 
+      {extras.soLastDay > 0 && <HomeDaily period={d.period} prev={extras.prev} lastDay={extras.soLastDay} daily={extras.daily} prevDaily={extras.prevDaily} />}
+
       <PcCoverage d={d} />
+      <PcNosell d={d} nosell={extras.nosell} days={extras.soLastDay} />
+      <PcContribution d={d} />
 
       <div className="flex flex-wrap items-center gap-4 rounded-[18px] border border-line2 bg-white/80 px-4 py-3.5 text-[13px] text-ink2">
         <span><b className="text-blue-dark">Est. Ach</b> = Aktual ÷ Time Gone ÷ Target (proyeksi akhir bulan)</span>

@@ -25,9 +25,9 @@ const pctOf = (n: number, t: number) => (t ? Math.round((n / t) * 100) : 0);
 
 function SeriesBar({ list, total }: { list: SeriesQty[]; total: number }) {
   return (
-    <div className="flex h-8 w-full overflow-hidden rounded-xl bg-line">
+    <div className="flex h-10 w-full overflow-hidden rounded-xl bg-line">
       {list.filter((s) => s.qty > 0).map((s) => (
-        <div key={s.name} className="flex items-center justify-center text-[11px] font-bold" style={{ width: `${(s.qty / total) * 100}%`, background: s.color.bg, color: s.color.fg }}>
+        <div key={s.name} className="flex items-center justify-center text-xs font-bold" style={{ width: `${(s.qty / total) * 100}%`, background: s.color.bg, color: s.color.fg }}>
           {pctOf(s.qty, total) >= 8 ? `${pctOf(s.qty, total)}%` : ''}
         </div>
       ))}
@@ -109,20 +109,20 @@ export default async function PromoterPage({ searchParams }: { searchParams: SP 
         ))}
       </div>
 
-      <div className="flex flex-wrap items-start gap-6">
+      <div className="flex flex-wrap items-stretch gap-6">
         <Panel id="promoter-heatmap" className="flex-[1_1_420px]">
           <PanelTitle title="Kalender penjualan" right={<ExportButton target="promoter-heatmap" filename={`kalender-${p.name}-${d.period}`} />} />
           <PromoterCalendar period={d.period} prev={p.prev} lastDay={p.lastDay} prevLastDay={p.prevLastDay} daily={p.daily} prevDaily={p.prevDaily} />
         </Panel>
 
-        <Panel id="promoter-contrib" className="flex-[1_1_420px]">
+        <Panel id="promoter-contrib" className="flex flex-[1_1_420px] flex-col">
           <PanelTitle title="Kontribusi seri" right={<ExportButton target="promoter-contrib" filename={`kontribusi-${p.name}-${d.period}`} />} />
-          <div className="flex flex-col gap-4">
+          <div className="flex flex-1 flex-col justify-evenly gap-4">
             {([['HP', hpS, hp], ['IoT', iotS, iot]] as const).map(([cat, list, total]) => (
               <div key={cat} className="flex flex-col gap-2">
                 <div className="text-sm font-extrabold text-ink">{cat} · {nf(total)} unit</div>
                 {total ? <SeriesBar list={list} total={total} /> : <p className="m-0 text-xs text-muted">Belum ada penjualan {cat}.</p>}
-                <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink2">
+                <div className="flex flex-wrap gap-x-3 gap-y-1 text-[13px] text-ink2">
                   {list.map((s) => <span key={s.name} className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-sm" style={{ background: s.color.bg }} />{s.name.replace(/\s*Series$/i, '')} <b>{nf(s.qty)}</b> ({pctOf(s.qty, total)}%)</span>)}
                 </div>
               </div>
@@ -130,7 +130,7 @@ export default async function PromoterPage({ searchParams }: { searchParams: SP 
             <div className="flex flex-col gap-2 border-t border-line pt-3">
               <div className="text-sm font-extrabold text-ink">Porsi semua kategori · {nf(hp + iot)} unit</div>
               {hp + iot ? <SeriesBar list={all} total={hp + iot} /> : <p className="m-0 text-xs text-muted">Belum ada penjualan.</p>}
-              <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink2">
+              <div className="flex flex-wrap gap-x-3 gap-y-1 text-[13px] text-ink2">
                 {all.map((s) => <span key={s.name} className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-sm" style={{ background: s.color.bg }} />{s.name.replace(/\s*Series$/i, '')} {pctOf(s.qty, hp + iot)}%</span>)}
               </div>
             </div>
