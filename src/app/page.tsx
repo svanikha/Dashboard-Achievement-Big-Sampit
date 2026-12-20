@@ -101,7 +101,7 @@ export default async function Home({ searchParams }: { searchParams: SP }) {
       {extras.soLastDay > 0 && <HomeDaily period={d.period} prev={extras.prev} lastDay={extras.soLastDay} daily={extras.daily} prevDaily={extras.prevDaily} />}
 
       <PcCoverage d={d} />
-      <PcNosell d={d} nosell={extras.nosell} days={extras.soLastDay} />
+      <PcNosell period={d.period} areas={d.areas.map((a) => ({ id: a.id, name: a.name, salesName: a.salesName }))} pc={d.pc} names={extras.nosellNames} days={extras.soLastDay} />
       <PcContribution d={d} />
 
       <div className="flex flex-wrap items-center gap-4 rounded-[18px] border border-line2 bg-white/80 px-4 py-3.5 text-[13px] text-ink2">
