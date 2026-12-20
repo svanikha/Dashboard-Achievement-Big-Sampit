@@ -314,6 +314,8 @@ export type HomeExtras = {
   soLastDay: number;
   /** Jumlah PC yang tidak menjual apa pun (HP/IoT) per area per tanggal 1..lastDay. */
   nosell: Record<string, number[]>;
+  /** Nama PC yang nosell per area per tanggal (indeks 0 = tanggal 1). */
+  nosellNames: Record<string, string[][]>;
 };
 
 export async function loadHomeExtras(period: string, areaIds: string[] | null = null): Promise<HomeExtras> {
@@ -321,10 +323,10 @@ export async function loadHomeExtras(period: string, areaIds: string[] | null = 
   const [sales, pcs, sold, prevLast] = await Promise.all([
     q<{ period: string; day: number; category: string; qty: number }>(
       `select period, day, category, sum(qty)::float as qty from v_sales where period = any($1::text[]) and ($2::uuid[] is null or area_id = any($2::uuid[])) group by 1, 2, 3`, [[period, prev], areaIds]),
-    q<{ area_id: string; n: number }>(
-      `select area_id, count(distinct upper(trim(name)))::int as n from v_promoters where period = $1 and ($2::uuid[] is null or area_id = any($2::uuid[])) group by area_id`, [period, areaIds]),
-    q<{ area_id: string; day: number; n: number }>(
-      `select area_id, day, count(distinct upper(trim(name)))::int as n from v_promoter_daily where period = $1 and qty > 0 and ($2::uuid[] is null or area_id = any($2::uuid[])) group by area_id, day`, [period, areaIds]),
+    q<{ area_id: string; name: string }>(
+      `select area_id, max(trim(name)) as name from v_promoters where period = $1 and ($2::uuid[] is null or area_id = any($2::uuid[])) group by area_id, upper(trim(name)) order by 2`, [period, areaIds]),
+    q<{ area_id: string; day: number; k: string }>(
+      `select distinct area_id, day, upper(trim(name)) as k from v_promoter_daily where period = $1 and qty > 0 and ($2::uuid[] is null or area_id = any($2::uuid[]))`, [period, areaIds]),
     lastDayOf(prev),
   ]);
   const daily = Array.from({ length: daysInMonth(period) }, () => [0, 0] as [number, number]);
@@ -334,8 +336,12 @@ export async function loadHomeExtras(period: string, areaIds: string[] | null = 
     if (arr[r.day - 1]) arr[r.day - 1][r.category === 'HP' ? 0 : 1] += Number(r.qty);
   }
   const lastDay = sales.reduce((m, r) => (r.period === period ? Math.max(m, Number(r.day)) : m), 0);
-  const nosell: Record<string, number[]> = {};
-  for (const p of pcs) nosell[p.area_id] = Array.from({ length: lastDay }, () => p.n);
-  for (const s of sold) if (nosell[s.area_id] && s.day <= lastDay) nosell[s.area_id][s.day - 1] = Math.max(0, nosell[s.area_id][s.day - 1] - s.n);
-  return { prev, daily, prevDaily, prevLastDay: prevLast.lastDay, soLastDay: lastDay, nosell };
+  const sellers = new Set(sold.map((r) => `${r.area_id}|${r.day}|${r.k}`));
+  const nosellNames: Record<string, string[][]> = {};
+  for (const p of pcs) {
+    const days = (nosellNames[p.area_id] ??= Array.from({ length: lastDay }, () => [] as string[]));
+    for (let d = 1; d <= lastDay; d++) if (!sellers.has(`${p.area_id}|${d}|${p.name.toUpperCase()}`)) days[d - 1].push(p.name);
+  }
+  const nosell = Object.fromEntries(Object.entries(nosellNames).map(([a, days]) => [a, days.map((x) => x.length)]));
+  return { prev, daily, prevDaily, prevLastDay: prevLast.lastDay, soLastDay: lastDay, nosell, nosellNames };
 }

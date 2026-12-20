@@ -91,7 +91,7 @@ export default async function TrainerPage({ params, searchParams }: { params: Pr
 
       {ex.soLastDay > 0 && <HomeDaily period={d.period} prev={ex.prev} lastDay={ex.soLastDay} daily={ex.daily} prevDaily={ex.prevDaily} label={t.name} idPrefix="trainer-daily" />}
       <PcCoverage d={d} areaIds={t.areaIds} totalLabel={`Total ${t.name}`} />
-      <PcNosell d={d} nosell={ex.nosell} days={ex.soLastDay} areaIds={t.areaIds} totalLabel={`Total ${t.name}`} id="trainer-pc-nosell" />
+      <PcNosell period={d.period} areas={d.areas.map((a) => ({ id: a.id, name: a.name, salesName: a.salesName }))} pc={d.pc} names={ex.nosellNames} days={ex.soLastDay} areaIds={t.areaIds} totalLabel={`Total ${t.name}`} id="trainer-pc-nosell" />
       <PcContribution d={d} areaIds={t.areaIds} totalLabel={`Total ${t.name}`} idPrefix="trainer-pc" />
     </PageShell>
   );
