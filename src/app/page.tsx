@@ -4,8 +4,9 @@ import Link from 'next/link';
 import { Badge, Chip, Empty, EstBadge, Panel, PanelTitle } from '@/components/ui';
 import { ExportButton, PrintButton } from '@/components/ExportButton';
 import { PcCoverage } from '@/components/PcCoverage';
+import { PcProductRanking } from '@/components/PcProductRanking';
 import { PageShell, SetupNeeded, SiteHeader } from '@/components/SiteHeader';
-import { cachedDashboard as loadDashboard } from '@/lib/cached';
+import { cachedDashboard as loadDashboard, cachedPcProduct } from '@/lib/cached';
 import { fmtDateTime, fmtValue, monthName, monthShort, nf, pct, rankColor } from '@/lib/format';
 import { kpiRanking, kpiSummary, overallRanking } from '@/lib/rankings';
 import { isConfigured } from '@/lib/db';
@@ -32,7 +33,12 @@ export default async function Home({ searchParams }: { searchParams: SP }) {
     return <SetupNeeded reason="db" detail={(e as Error).message} />;
   }
   const q = (kpi: string) => `/?periode=${d.period}&kpi=${kpi}`;
-  const sel = sp.kpi === 'overall' ? null : d.kpis.find((k) => k.code === sp.kpi) ?? d.kpis.find((k) => k.code === 'so_all') ?? d.kpis[0] ?? null;
+  // Tab "<produk> by PC": produk diambil dari KPI pre-order (mis. "PO Reno17" → Reno17).
+  const poKpi = d.kpis.find((k) => k.source === 'manual' && /^\s*(PO|PRE ?ORDER)\b/i.test(k.name)) ?? null;
+  const product = poKpi ? poKpi.name.replace(/^\s*(PO|PRE ?ORDER)\b\s*/i, '').trim() : '';
+  const pcTab = sp.kpi === 'pc' && !!product;
+  const sel = sp.kpi === 'overall' || pcTab ? null : d.kpis.find((k) => k.code === sp.kpi) ?? d.kpis.find((k) => k.code === 'so_all') ?? d.kpis[0] ?? null;
+  const pcData = pcTab ? await cachedPcProduct(d.period, product, poKpi!.id) : null;
   const tgPct = Math.round(d.timeGone * 100);
 
   return (
@@ -82,11 +88,12 @@ export default async function Home({ searchParams }: { searchParams: SP }) {
 
       <nav className="no-print flex flex-wrap gap-2" aria-label="Pilih KPI">
         {d.kpis.map((k) => <Chip key={k.id} href={q(k.code)} active={sel?.id === k.id}>{k.name}</Chip>)}
-        <Chip href={q('overall')} active={!sel}>Overall</Chip>
+        <Chip href={q('overall')} active={!sel && !pcTab}>Overall</Chip>
+        {product && <Chip href={q('pc')} active={pcTab}>{product} by PC</Chip>}
         <span className="ml-auto"><PrintButton /></span>
       </nav>
 
-      {sel ? <KpiTables d={d} kpiId={sel.id} /> : <OverallTables d={d} />}
+      {pcData ? <PcProductRanking d={d} data={pcData} /> : sel ? <KpiTables d={d} kpiId={sel.id} /> : <OverallTables d={d} />}
 
       <PcCoverage d={d} />
 

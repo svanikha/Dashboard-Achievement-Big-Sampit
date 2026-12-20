@@ -266,3 +266,38 @@ export async function loadPromoterDetail(name: string, period: string): Promise<
     })),
   };
 }
+
+/* ---------- Ranking produk per PC (mis. Reno17): penjualan dan PO per promoter ---------- */
+
+export type PcProductRow = { areaId: string; name: string; qty: number; models: Record<string, number>; picked?: number };
+export type PcProduct = { product: string; sales: PcProductRow[]; po: PcProductRow[] };
+
+const productKey = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+/** product = nama seri dari KPI pre-order, mis. "Reno17". Penjualan dari scan promoter (HP), PO dari file Booking Order (posisi Promoter). */
+export async function loadPcProduct(period: string, product: string, poKpiId: string | null): Promise<PcProduct> {
+  const key = productKey(product);
+  const [sales, po] = await Promise.all([
+    key ? q<{ area_id: string; name: string; model: string; qty: number }>(
+      `select area_id, max(name) as name, model, sum(qty)::float as qty from v_promoter_daily
+        where period = $1 and category = 'HP' and regexp_replace(upper(model), '[^A-Z0-9]', '', 'g') like $2
+        group by area_id, upper(name), model`, [period, `${key}%`]) : Promise.resolve([]),
+    poKpiId ? q<{ area_id: string; name: string; model: string; qty: number; picked: number }>(
+      `select area_id, max(name) as name, model, sum(qty)::float as qty, sum(picked)::float as picked from v_po_people
+        where period = $1 and kpi_id = $2 and position = 'Promoter'
+        group by area_id, upper(name), model`, [period, poKpiId]).catch(() => []) : Promise.resolve([]),
+  ]);
+  const roll = (rows: { area_id: string; name: string; model: string; qty: number; picked?: number }[]) => {
+    const m = new Map<string, PcProductRow>();
+    for (const r of rows) {
+      const k = `${r.area_id}|${r.name.toUpperCase()}`;
+      const x = m.get(k) ?? { areaId: r.area_id, name: r.name, qty: 0, models: {}, ...(r.picked != null ? { picked: 0 } : {}) };
+      x.qty += Number(r.qty);
+      x.models[r.model] = (x.models[r.model] ?? 0) + Number(r.qty);
+      if (r.picked != null) x.picked = (x.picked ?? 0) + Number(r.picked);
+      m.set(k, x);
+    }
+    return [...m.values()].sort((a, b) => b.qty - a.qty || a.name.localeCompare(b.name, 'id'));
+  };
+  return { product, sales: roll(sales), po: roll(po) };
+}
