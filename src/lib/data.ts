@@ -316,15 +316,15 @@ export type HomeExtras = {
   nosell: Record<string, number[]>;
 };
 
-export async function loadHomeExtras(period: string): Promise<HomeExtras> {
+export async function loadHomeExtras(period: string, areaIds: string[] | null = null): Promise<HomeExtras> {
   const prev = prevPeriod(period);
   const [sales, pcs, sold, prevLast] = await Promise.all([
     q<{ period: string; day: number; category: string; qty: number }>(
-      `select period, day, category, sum(qty)::float as qty from v_sales where period = any($1::text[]) group by 1, 2, 3`, [[period, prev]]),
+      `select period, day, category, sum(qty)::float as qty from v_sales where period = any($1::text[]) and ($2::uuid[] is null or area_id = any($2::uuid[])) group by 1, 2, 3`, [[period, prev], areaIds]),
     q<{ area_id: string; n: number }>(
-      `select area_id, count(distinct upper(trim(name)))::int as n from v_promoters where period = $1 group by area_id`, [period]),
+      `select area_id, count(distinct upper(trim(name)))::int as n from v_promoters where period = $1 and ($2::uuid[] is null or area_id = any($2::uuid[])) group by area_id`, [period, areaIds]),
     q<{ area_id: string; day: number; n: number }>(
-      `select area_id, day, count(distinct upper(trim(name)))::int as n from v_promoter_daily where period = $1 and qty > 0 group by area_id, day`, [period]),
+      `select area_id, day, count(distinct upper(trim(name)))::int as n from v_promoter_daily where period = $1 and qty > 0 and ($2::uuid[] is null or area_id = any($2::uuid[])) group by area_id, day`, [period, areaIds]),
     lastDayOf(prev),
   ]);
   const daily = Array.from({ length: daysInMonth(period) }, () => [0, 0] as [number, number]);

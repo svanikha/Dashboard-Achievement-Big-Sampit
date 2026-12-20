@@ -5,8 +5,8 @@ import { monthShort, nf } from '@/lib/format';
 import type { Dashboard } from '@/lib/types';
 
 /** Jumlah PC yang nosell (tidak menjual HP maupun IoT) per area sales per tanggal. */
-export function PcNosell({ d, nosell, days }: { d: Dashboard; nosell: Record<string, number[]>; days: number }) {
-  const areas = d.areas.filter((a) => nosell[a.id]);
+export function PcNosell({ d, nosell, days, areaIds, totalLabel = 'SAMPIT BIG', id = 'pc-nosell' }: { d: Dashboard; nosell: Record<string, number[]>; days: number; areaIds?: string[]; totalLabel?: string; id?: string }) {
+  const areas = d.areas.filter((a) => nosell[a.id] && (!areaIds || areaIds.includes(a.id)));
   const tot = (a: string) => (nosell[a] ?? []).reduce((s, v) => s + v, 0);
   const sorted = [...areas].sort((a, b) => tot(b.id) / ((d.pc[b.id] || 1) * days) - tot(a.id) / ((d.pc[a.id] || 1) * days));
   const dayTotal = Array.from({ length: days }, (_, i) => areas.reduce((s, a) => s + (nosell[a.id][i] ?? 0), 0));
@@ -19,8 +19,8 @@ export function PcNosell({ d, nosell, days }: { d: Dashboard; nosell: Record<str
   };
   const pctN = (v: number, pc: number) => (pc && days ? `${Math.round((v / (pc * days)) * 100)}%` : '–');
   return (
-    <Panel id="pc-nosell">
-      <PanelTitle title="PC Nosell per Hari" right={<span className="flex items-center gap-3"><span className="text-sm font-semibold text-brown">Jumlah PC tanpa penjualan · 1–{days} {monthShort(d.period)}</span><ExportButton target="pc-nosell" filename={`pc-nosell-${d.period}`} /></span>} />
+    <Panel id={id}>
+      <PanelTitle title="PC Nosell per Hari" right={<span className="flex items-center gap-3"><span className="text-sm font-semibold text-brown">Jumlah PC tanpa penjualan · 1–{days} {monthShort(d.period)}</span><ExportButton target={id} filename={`pc-nosell-${d.period}`} /></span>} />
       {areas.length === 0 || days === 0 ? (
         <p className="m-0 text-sm text-muted">Belum ada data harian promoter bulan ini. Data terisi setelah file Sell Out di-upload ulang.</p>
       ) : (
@@ -48,7 +48,7 @@ export function PcNosell({ d, nosell, days }: { d: Dashboard; nosell: Record<str
               })}
             </tbody>
             <tfoot><tr>
-              <td className="font-extrabold">SAMPIT BIG</td><td className="num">{allPc}</td>
+              <td className="font-extrabold">{totalLabel}</td><td className="num">{allPc}</td>
               {dayTotal.map((v, i) => <td key={i} className="mh !px-1 text-center text-xs">{v}</td>)}
               <td className="num">{nf(grand)}</td><td className="num">{nf(grand / days, 1)}</td><td className="num">{pctN(grand, allPc)}</td>
             </tr></tfoot>
