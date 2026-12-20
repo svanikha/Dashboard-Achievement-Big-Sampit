@@ -3,10 +3,13 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ExportButton } from '@/components/ExportButton';
 import { PcCoverage } from '@/components/PcCoverage';
+import { HomeDaily } from '@/components/HomeDaily';
+import { PcNosell } from '@/components/PcNosell';
+import { PcContribution } from '@/components/PcContribution';
 import { PageShell, SetupNeeded, SiteHeader } from '@/components/SiteHeader';
 import { Badge, EstBadge, Panel, PanelTitle } from '@/components/ui';
 import { ach, estAch, estActual } from '@/lib/calc';
-import { cachedDashboard as loadDashboard } from '@/lib/cached';
+import { cachedDashboard as loadDashboard, cachedHomeExtras } from '@/lib/cached';
 import { fmtValue, monthName, pct } from '@/lib/format';
 import { kpiSummary, overallRanking } from '@/lib/rankings';
 import { isConfigured } from '@/lib/db';
@@ -22,6 +25,7 @@ export default async function TrainerPage({ params, searchParams }: { params: Pr
   if (!t) notFound();
   const areas = d.areas.filter((a) => t.areaIds.includes(a.id));
   const ov = overallRanking(d).trainers.find((x) => x.id === t.id);
+  const ex = await cachedHomeExtras(d.period, t.areaIds);
 
   return (
     <PageShell>
@@ -85,7 +89,10 @@ export default async function TrainerPage({ params, searchParams }: { params: Pr
         );
       })}
 
+      {ex.soLastDay > 0 && <HomeDaily period={d.period} prev={ex.prev} lastDay={ex.soLastDay} daily={ex.daily} prevDaily={ex.prevDaily} label={t.name} idPrefix="trainer-daily" />}
       <PcCoverage d={d} areaIds={t.areaIds} totalLabel={`Total ${t.name}`} />
+      <PcNosell d={d} nosell={ex.nosell} days={ex.soLastDay} areaIds={t.areaIds} totalLabel={`Total ${t.name}`} id="trainer-pc-nosell" />
+      <PcContribution d={d} areaIds={t.areaIds} totalLabel={`Total ${t.name}`} idPrefix="trainer-pc" />
     </PageShell>
   );
 }

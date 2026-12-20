@@ -5,7 +5,7 @@ import { Panel, PanelTitle } from '@/components/ui';
 import { monthShort, nf } from '@/lib/format';
 
 /** Grafik penjualan harian Sampit Big: HP dan IoT di grafik terpisah, bulan ini vs bulan lalu (tanggal yang sama). */
-export function HomeDaily({ period, prev, lastDay, daily, prevDaily }: { period: string; prev: string; lastDay: number; daily: [number, number][]; prevDaily: [number, number][] }) {
+export function HomeDaily({ period, prev, lastDay, daily, prevDaily, label = 'Sampit Big', idPrefix = 'home-daily' }: { period: string; prev: string; lastDay: number; daily: [number, number][]; prevDaily: [number, number][]; label?: string; idPrefix?: string }) {
   return (
     <div className="flex flex-wrap items-start gap-6">
       {(['HP', 'IoT'] as const).map((cat, ci) => {
@@ -20,10 +20,10 @@ export function HomeDaily({ period, prev, lastDay, daily, prevDaily }: { period:
         const curN = daily.slice(0, n).reduce((s, v) => s + v[ci], 0);
         const prevN = prevDaily.slice(0, n).reduce((s, v) => s + v[ci], 0);
         const g = prevN ? (curN - prevN) / prevN : null;
-        const id = `home-daily-${cat.toLowerCase()}`;
+        const id = `${idPrefix}-${cat.toLowerCase()}`;
         return (
           <Panel key={cat} id={id} className="flex-[1_1_440px]">
-            <PanelTitle title={`Penjualan Harian ${cat} · Sampit Big`} right={<ExportButton target={id} filename={`harian-${cat.toLowerCase()}-${period}`} />} />
+            <PanelTitle title={`Penjualan Harian ${cat} · ${label}`} right={<ExportButton target={id} filename={`harian-${cat.toLowerCase()}-${period}`} />} />
             <div className="mb-2 flex flex-wrap items-baseline gap-x-4 gap-y-1">
               <span className={`text-3xl font-extrabold ${ci ? 'text-brown' : 'text-blue-dark'}`}>{nf(cur)} <span className="text-sm font-bold text-ink2">unit s/d {lastDay} {monthShort(period)}</span></span>
               {g != null && <span className={`text-sm font-extrabold ${g >= 0 ? 'text-blue-dark' : 'text-[#D64545]'}`}>{g >= 0 ? '▲' : '▼'} {Math.abs(Math.round(g * 100))}% vs 1–{n} {monthShort(prev)} ({nf(prevN)})</span>}

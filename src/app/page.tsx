@@ -41,7 +41,7 @@ export default async function Home({ searchParams }: { searchParams: SP }) {
   const product = poKpi ? poKpi.name.replace(/^\s*(PO|PRE ?ORDER)\b\s*/i, '').trim() : '';
   const pcTab = sp.kpi === 'pc' && !!product;
   const sel = sp.kpi === 'overall' || pcTab ? null : d.kpis.find((k) => k.code === sp.kpi) ?? d.kpis.find((k) => k.code === 'so_all') ?? d.kpis[0] ?? null;
-  const [pcData, extras] = await Promise.all([pcTab ? cachedPcProduct(d.period, product, poKpi!.id) : null, cachedHomeExtras(d.period)]);
+  const [pcData, extras] = await Promise.all([pcTab ? cachedPcProduct(d.period, product, poKpi!.id) : null, cachedHomeExtras(d.period, null)]);
   const tgPct = Math.round(d.timeGone * 100);
 
   return (
