@@ -78,11 +78,13 @@ export const pcBucketOf = (u: number) => (u <= 0 ? 0 : u < 5 ? 1 : u <= 10 ? 2 :
 function pcSummary(rows: { area_id: string; units: number }[]) {
   const pc: Record<string, number> = {};
   const pcBuckets: Record<string, number[]> = {};
+  const pcUnits: Record<string, number> = {};
   for (const r of rows) {
     pc[r.area_id] = (pc[r.area_id] ?? 0) + 1;
+    pcUnits[r.area_id] = (pcUnits[r.area_id] ?? 0) + Number(r.units);
     (pcBuckets[r.area_id] ??= [0, 0, 0, 0, 0, 0])[pcBucketOf(r.units)]++;
   }
-  return { pc, pcBuckets };
+  return { pc, pcBuckets, pcUnits };
 }
 
 export async function loadDashboard(requested?: string): Promise<Dashboard> {
@@ -300,4 +302,40 @@ export async function loadPcProduct(period: string, product: string, poKpiId: st
     return [...m.values()].sort((a, b) => b.qty - a.qty || a.name.localeCompare(b.name, 'id'));
   };
   return { product, sales: roll(sales), po: roll(po) };
+}
+
+/* ---------- Beranda: grafik harian Sampit Big dan PC nosell per hari ---------- */
+
+export type HomeExtras = {
+  prev: string;
+  /** [hp, iot] per tanggal (indeks 0 = tanggal 1), semua area. */
+  daily: [number, number][]; prevDaily: [number, number][]; prevLastDay: number;
+  /** Tanggal terakhir data Sell Out bulan ini (bisa lebih awal dari tanggal PO/Sell In). */
+  soLastDay: number;
+  /** Jumlah PC yang tidak menjual apa pun (HP/IoT) per area per tanggal 1..lastDay. */
+  nosell: Record<string, number[]>;
+};
+
+export async function loadHomeExtras(period: string): Promise<HomeExtras> {
+  const prev = prevPeriod(period);
+  const [sales, pcs, sold, prevLast] = await Promise.all([
+    q<{ period: string; day: number; category: string; qty: number }>(
+      `select period, day, category, sum(qty)::float as qty from v_sales where period = any($1::text[]) group by 1, 2, 3`, [[period, prev]]),
+    q<{ area_id: string; n: number }>(
+      `select area_id, count(distinct upper(trim(name)))::int as n from v_promoters where period = $1 group by area_id`, [period]),
+    q<{ area_id: string; day: number; n: number }>(
+      `select area_id, day, count(distinct upper(trim(name)))::int as n from v_promoter_daily where period = $1 and qty > 0 group by area_id, day`, [period]),
+    lastDayOf(prev),
+  ]);
+  const daily = Array.from({ length: daysInMonth(period) }, () => [0, 0] as [number, number]);
+  const prevDaily = Array.from({ length: daysInMonth(prev) }, () => [0, 0] as [number, number]);
+  for (const r of sales) {
+    const arr = r.period === period ? daily : prevDaily;
+    if (arr[r.day - 1]) arr[r.day - 1][r.category === 'HP' ? 0 : 1] += Number(r.qty);
+  }
+  const lastDay = sales.reduce((m, r) => (r.period === period ? Math.max(m, Number(r.day)) : m), 0);
+  const nosell: Record<string, number[]> = {};
+  for (const p of pcs) nosell[p.area_id] = Array.from({ length: lastDay }, () => p.n);
+  for (const s of sold) if (nosell[s.area_id] && s.day <= lastDay) nosell[s.area_id][s.day - 1] = Math.max(0, nosell[s.area_id][s.day - 1] - s.n);
+  return { prev, daily, prevDaily, prevLastDay: prevLast.lastDay, soLastDay: lastDay, nosell };
 }
