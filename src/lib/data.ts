@@ -2,6 +2,7 @@ import 'server-only';
 import { compareModels } from './parse';
 import { q, q1 } from './db';
 import { daysInMonth, NON_TRAINER, prevPeriod, timeGone } from './calc';
+import { HEROES, parseTargets, type HeroRow } from './heroes';
 import { jakartaToday } from './format';
 import type { AreaInfo, Dashboard, KpiData, Settings, TrainerInfo } from './types';
 
@@ -344,4 +345,35 @@ export async function loadHomeExtras(period: string, areaIds: string[] | null = 
   }
   const nosell = Object.fromEntries(Object.entries(nosellNames).map(([a, days]) => [a, days.map((x) => x.length)]));
   return { prev, daily, prevDaily, prevLastDay: prevLast.lastDay, soLastDay: lastDay, nosell, nosellNames };
+}
+
+/* ---------- Reno17 Heroes: sell-out produk per PC dalam periode program (bisa melewati dua bulan) ---------- */
+
+export type HeroesData = { rows: HeroRow[]; lastDate: string | null; hasTargets: boolean };
+
+export async function loadHeroes(): Promise<HeroesData> {
+  const key = HEROES.product.replace(/[^A-Z0-9]/g, '');
+  const [rows, tgt] = await Promise.all([
+    q<{ area_id: string; name: string; model: string; qty: number; last: string }>(
+      `select area_id, max(trim(name)) as name, model, sum(qty)::float as qty,
+              max(period || '-' || lpad(day::text, 2, '0')) as last
+         from v_promoter_daily
+        where category = 'HP' and qty > 0
+          and regexp_replace(upper(model), '[^A-Z0-9]', '', 'g') like $1
+          and (period || '-' || lpad(day::text, 2, '0')) between $2 and $3
+        group by area_id, upper(trim(name)), model`, [`${key}%`, HEROES.start, HEROES.end]),
+    q1<{ value: string }>(`select value from app_secrets where key = 'heroes_targets'`).catch(() => null),
+  ]);
+  const targets = parseTargets(tgt?.value ?? '');
+  const m = new Map<string, HeroRow>();
+  let lastDate: string | null = null;
+  for (const r of rows) {
+    const k = `${r.area_id}|${r.name.toUpperCase()}`;
+    const x = m.get(k) ?? { areaId: r.area_id, name: r.name, units: 0, models: {}, target: targets[r.name.toUpperCase()] ?? null };
+    x.units += Number(r.qty);
+    x.models[r.model] = (x.models[r.model] ?? 0) + Number(r.qty);
+    m.set(k, x);
+    if (!lastDate || r.last > lastDate) lastDate = r.last;
+  }
+  return { rows: [...m.values()], lastDate, hasTargets: Object.keys(targets).length > 0 };
 }
