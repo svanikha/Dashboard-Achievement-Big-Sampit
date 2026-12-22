@@ -11,8 +11,6 @@ import type { Dashboard } from '@/lib/types';
 export function PcProductRanking({ d, data }: { d: Dashboard; data: PcProduct }) {
   return (
     <div className="flex flex-wrap items-start gap-6">
-      <RankTable d={d} id="pc-product-sales" title={`Ranking Penjualan ${data.product} by PC`} unit="unit" rows={data.sales}
-        empty={`Belum ada penjualan ${data.product} oleh promoter di bulan ini. Data dari file Sell Out (Verification Data).`} />
       <RankTable d={d} id="pc-product-po" title={`Ranking PO ${data.product} by PC`} unit="PO" rows={data.po} po
         empty={`Belum ada PO ${data.product} atas nama promoter di bulan ini. Data dari file pre-order (Booking Order); upload ulang file itu bila perlu.`} />
     </div>

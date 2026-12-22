@@ -7,6 +7,7 @@ import { audit, hashPassword, requireAdmin } from '@/lib/auth';
 import { parseViewerList, VIEWER_TAG } from '@/lib/viewer';
 import { q, tx } from '@/lib/db';
 import { norm } from '@/lib/parse';
+import { parseTargets } from '@/lib/heroes';
 
 export type Result = { error?: string; ok?: string };
 
@@ -368,4 +369,17 @@ export async function clearViewerPassword(): Promise<Result> {
   updateTag(VIEWER_TAG);
   revalidatePath('/', 'layout');
   return { ok: 'Login dimatikan. Dashboard terbuka untuk siapa saja yang punya link.' };
+}
+
+/* ---------- Target per PC untuk Reno17 Heroes (jalur persentase) ---------- */
+
+export async function setHeroesTargets(text: string): Promise<Result> {
+  const me = await requireAdmin();
+  const raw = String(text ?? '').slice(0, 50_000);
+  const n = Object.keys(parseTargets(raw)).length;
+  if (n) await q(`insert into app_secrets (key, value) values ('heroes_targets', $1) on conflict (key) do update set value = excluded.value, updated_at = now()`, [raw]);
+  else await q(`delete from app_secrets where key = 'heroes_targets'`);
+  await audit(me, 'atur target Reno17 Heroes', `${n} PC`);
+  updateTag(DATA_TAG);
+  return { ok: n ? `Target ${n} PC tersimpan. Ranking persentase sudah diperbarui.` : 'Target dikosongkan.' };
 }
