@@ -352,7 +352,7 @@ function Uploader(p: Props & { onAlias: (t: string, a: string) => Promise<void>;
           {rek?.r && (
             <div className="overflow-x-auto">
               {pre && 'counted' in rek.r && (
-                <p className="mt-0 text-sm">File pre-order: <b>{nf(rek.r.counted)} booking</b> {monthName(rek.r.period)} s/d tgl {rek.r.lastDay} dihitung
+                <p className="mt-0 text-sm">File pre-order: <b>{nf(rek.r.counted)} booking</b> {monthName(rek.r.period)} s/d tgl {rek.r.lastDay} dihitung, <b>{nf(rek.r.picked)} sudah diambil (pickup)</b>, {nf(rek.r.counted - rek.r.picked)} belum diambil
                   {rek.r.cancelled > 0 && <> · {nf(rek.r.cancelled)} dibatalkan tidak dihitung</>}
                   {rek.r.otherMonths > 0 && <> · {nf(rek.r.otherMonths)} booking bulan lain dilewati</>}
                   {Object.keys(rek.r.otherActivities).length > 0 && <> · aktivitas lain tidak dihitung: {Object.entries(rek.r.otherActivities).map(([a, n]) => `${a} (${n})`).join(', ')}</>}.

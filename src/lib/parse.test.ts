@@ -155,6 +155,7 @@ describe('pre-order', () => {
     const siti = r.people.filter((x) => x.name.toUpperCase() === 'SITI').map((x) => [x.model, x.qty, x.picked]);
     expect(siti).toEqual([['Reno17 F', 2, 1], ['Reno17', 1, 0]]);
     expect(r.people.find((x) => x.name === 'BUDI')?.qty).toBe(1);
+    expect([r.counted, r.picked]).toEqual([4, 1]);
   });
 });
 
