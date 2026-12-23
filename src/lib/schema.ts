@@ -1,7 +1,7 @@
 /* Skema database. Dijalankan otomatis (idempoten) saat aplikasi pertama kali tersambung ke database,
    jadi tidak ada SQL yang perlu dijalankan manual. Tambahkan perubahan baru di akhir sebagai langkah baru. */
 
-export const SCHEMA_VERSION = 6;
+export const SCHEMA_VERSION = 7;
 
 export const SCHEMA_SQL = /* sql */ `
 create extension if not exists pgcrypto;
@@ -199,6 +199,10 @@ create table if not exists po_people (
   picked numeric not null default 0
 );
 create index if not exists po_people_name_idx on po_people(upper(name), period);
+-- v7: other = pre-order di luar KPI (aktivitas lain atau barang bukan HP produk itu); tidak masuk angka KPI.
+alter table po_people add column if not exists other boolean not null default false;
+-- v7: tanggal pickup (kolom Pickup Time); null = belum diambil.
+alter table po_people add column if not exists pickup_date date;
 create or replace view v_po_people as
   select p.* from po_people p join uploads u on u.id = p.upload_id where u.status = 'aktif';
 

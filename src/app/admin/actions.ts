@@ -122,7 +122,7 @@ export async function abortUpload(ids: string[]): Promise<Result> {
 const rekapInput = z.object({
   period, kpiId: uuid, fileName: z.string().max(200), asOf: z.number().int().min(1).max(31), mode: z.enum(['replace', 'append']), saveTargets: z.boolean(),
   rows: z.array(z.object({ area_id: uuid, actual: z.number(), target: z.number().nullable() })).min(1).max(500),
-  people: z.array(z.object({ area_id: uuid, name: z.string().min(1).max(120), position: z.string().max(80), model: z.string().max(120), qty: z.number(), picked: z.number() })).max(20000).optional(),
+  people: z.array(z.object({ area_id: uuid, name: z.string().min(1).max(120), position: z.string().max(80), model: z.string().max(120), qty: z.number(), picked: z.number(), other: z.boolean().optional(), pickup_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional() })).max(20000).optional(),
 });
 
 export async function saveRekap(input: z.infer<typeof rekapInput>): Promise<Result> {
@@ -142,9 +142,9 @@ export async function saveRekap(input: z.infer<typeof rekapInput>): Promise<Resu
       for (let i = 0; i < ppl.length; i += 2000) {
         const ch = ppl.slice(i, i + 2000);
         await c.query(
-          `insert into po_people (upload_id, period, kpi_id, area_id, name, position, model, qty, picked)
-           select $1, $2, $3, * from unnest($4::uuid[], $5::text[], $6::text[], $7::text[], $8::numeric[], $9::numeric[])`,
-          [upId, v.period, v.kpiId, ch.map((x) => x.area_id), ch.map((x) => x.name), ch.map((x) => x.position), ch.map((x) => x.model), ch.map((x) => x.qty), ch.map((x) => x.picked)]);
+          `insert into po_people (upload_id, period, kpi_id, area_id, name, position, model, qty, picked, other, pickup_date)
+           select $1, $2, $3, * from unnest($4::uuid[], $5::text[], $6::text[], $7::text[], $8::numeric[], $9::numeric[], $10::boolean[], $11::date[])`,
+          [upId, v.period, v.kpiId, ch.map((x) => x.area_id), ch.map((x) => x.name), ch.map((x) => x.position), ch.map((x) => x.model), ch.map((x) => x.qty), ch.map((x) => x.picked), ch.map((x) => !!x.other), ch.map((x) => x.pickup_date ?? null)]);
       }
       for (const [areaId, a] of agg) {
         await c.query(

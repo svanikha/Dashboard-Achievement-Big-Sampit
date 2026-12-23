@@ -237,7 +237,7 @@ export async function loadPromoterDetail(name: string, period: string): Promise<
     q1<{ store: string }>(`select store from v_promoters where upper(name) = upper($1) and period = $2 and store <> '' order by units + iot desc limit 1`, [name, period]),
     q<{ kpi: string; model: string; qty: number; picked: number }>(
       `select k.name as kpi, p.model, sum(p.qty)::float as qty, sum(p.picked)::float as picked from v_po_people p join kpis k on k.id = p.kpi_id
-        where upper(p.name) = upper($1) and p.period = $2 group by k.name, k.sort, p.model order by k.sort, k.name`, [name, period]).catch(() => []),
+        where upper(p.name) = upper($1) and p.period = $2 and not p.other group by k.name, k.sort, p.model order by k.sort, k.name`, [name, period]).catch(() => []),
   ]);
   const daily = Array.from({ length: daysInMonth(period) }, () => [0, 0] as [number, number]);
   const prevDaily = Array.from({ length: daysInMonth(prev) }, () => [0, 0] as [number, number]);
@@ -276,7 +276,11 @@ export type PcProductRow = { areaId: string; name: string; qty: number; models: 
 /** poPeriod = bulan data PO yang dipakai: bulan ini, atau bulan PO terakhir sebelumnya bila PO sudah ditutup. */
 /** nonPc = PO yang dibuat selain PC (Sales Executive, SBS Promoter, dll.) per area per posisi. */
 export type NonPcPo = { areaId: string; position: string; qty: number; picked: number };
-export type PcProduct = { product: string; sales: PcProductRow[]; po: PcProductRow[]; nonPc: NonPcPo[]; poPeriod: string };
+/** others = pre-order di luar KPI (produk/aktivitas lain, aksesori) per barang; tidak masuk ranking maupun angka KPI. */
+export type OtherPo = { model: string; qty: number; picked: number; pc: number };
+/** Pickup per tanggal (Pickup Time), PO produk ini saja: pc = oleh Promoter, nonPc = posisi lain. */
+export type PickupDay = { date: string; pc: number; nonPc: number };
+export type PcProduct = { product: string; sales: PcProductRow[]; po: PcProductRow[]; nonPc: NonPcPo[]; others: OtherPo[]; pickupDaily: PickupDay[]; poPeriod: string };
 
 const productKey = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
 
@@ -285,21 +289,30 @@ export async function loadPcProduct(period: string, product: string, poKpiId: st
   const key = productKey(product);
   // PO sudah ditutup tapi pickup masih berjalan: bila bulan ini belum ada PO, pakai bulan PO terakhir sebelumnya.
   const poPeriod = poKpiId
-    ? (await q<{ p: string | null }>(`select max(period) as p from v_po_people where kpi_id = $1 and period <= $2`, [poKpiId, period]).catch(() => []))[0]?.p ?? period
+    ? (await q<{ p: string | null }>(`select max(period) as p from v_po_people where kpi_id = $1 and period <= $2 and not other`, [poKpiId, period]).catch(() => []))[0]?.p ?? period
     : period;
-  const [sales, po, nonPc] = await Promise.all([
+  const [sales, po, nonPc, others, pickupDaily] = await Promise.all([
     key ? q<{ area_id: string; name: string; model: string; qty: number }>(
       `select area_id, max(name) as name, model, sum(qty)::float as qty from v_promoter_daily
         where period = $1 and category = 'HP' and regexp_replace(upper(model), '[^A-Z0-9]', '', 'g') like $2
         group by area_id, upper(name), model`, [period, `${key}%`]) : Promise.resolve([]),
     poKpiId ? q<{ area_id: string; name: string; model: string; qty: number; picked: number }>(
       `select area_id, max(name) as name, model, sum(qty)::float as qty, sum(picked)::float as picked from v_po_people
-        where period = $1 and kpi_id = $2 and position = 'Promoter'
+        where period = $1 and kpi_id = $2 and position = 'Promoter' and not other
         group by area_id, upper(name), model`, [poPeriod, poKpiId]).catch(() => []) : Promise.resolve([]),
     poKpiId ? q<{ area_id: string; position: string; qty: number; picked: number }>(
       `select area_id, coalesce(nullif(position, ''), '(tanpa posisi)') as position, sum(qty)::float as qty, sum(picked)::float as picked from v_po_people
-        where period = $1 and kpi_id = $2 and position is distinct from 'Promoter'
+        where period = $1 and kpi_id = $2 and position is distinct from 'Promoter' and not other
         group by 1, 2`, [poPeriod, poKpiId]).catch(() => []) : Promise.resolve([]),
+    poKpiId ? q<{ model: string; qty: number; picked: number; pc: number }>(
+      `select model, sum(qty)::float as qty, sum(picked)::float as picked, sum(case when position = 'Promoter' then qty else 0 end)::float as pc from v_po_people
+        where period = $1 and kpi_id = $2 and other group by 1 order by 2 desc, 1`, [poPeriod, poKpiId]).catch(() => []) : Promise.resolve([]),
+    poKpiId ? q<{ date: string; pc: number; non_pc: number }>(
+      `select to_char(pickup_date, 'YYYY-MM-DD') as date,
+              sum(case when position = 'Promoter' then picked else 0 end)::float as pc,
+              sum(case when position = 'Promoter' then 0 else picked end)::float as non_pc
+         from v_po_people where period = $1 and kpi_id = $2 and not other and pickup_date is not null
+        group by 1 order by 1`, [poPeriod, poKpiId]).catch(() => []) : Promise.resolve([]),
   ]);
   const roll = (rows: { area_id: string; name: string; model: string; qty: number; picked?: number }[]) => {
     const m = new Map<string, PcProductRow>();
@@ -319,6 +332,8 @@ export async function loadPcProduct(period: string, product: string, poKpiId: st
   return {
     product, sales: roll(sales), po: roll(po), poPeriod,
     nonPc: nonPc.map((r) => ({ areaId: r.area_id, position: r.position, qty: Number(r.qty), picked: Number(r.picked) })),
+    others: others.map((r) => ({ model: r.model, qty: Number(r.qty), picked: Number(r.picked), pc: Number(r.pc) })),
+    pickupDaily: pickupDaily.map((r) => ({ date: r.date, pc: Number(r.pc), nonPc: Number(r.non_pc) })),
   };
 }
 
