@@ -274,7 +274,9 @@ export async function loadPromoterDetail(name: string, period: string): Promise<
 
 export type PcProductRow = { areaId: string; name: string; qty: number; models: Record<string, number>; picked?: number; pickedModels?: Record<string, number> };
 /** poPeriod = bulan data PO yang dipakai: bulan ini, atau bulan PO terakhir sebelumnya bila PO sudah ditutup. */
-export type PcProduct = { product: string; sales: PcProductRow[]; po: PcProductRow[]; poPeriod: string };
+/** nonPc = PO yang dibuat selain PC (Sales Executive, SBS Promoter, dll.) per area per posisi. */
+export type NonPcPo = { areaId: string; position: string; qty: number; picked: number };
+export type PcProduct = { product: string; sales: PcProductRow[]; po: PcProductRow[]; nonPc: NonPcPo[]; poPeriod: string };
 
 const productKey = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
 
@@ -285,7 +287,7 @@ export async function loadPcProduct(period: string, product: string, poKpiId: st
   const poPeriod = poKpiId
     ? (await q<{ p: string | null }>(`select max(period) as p from v_po_people where kpi_id = $1 and period <= $2`, [poKpiId, period]).catch(() => []))[0]?.p ?? period
     : period;
-  const [sales, po] = await Promise.all([
+  const [sales, po, nonPc] = await Promise.all([
     key ? q<{ area_id: string; name: string; model: string; qty: number }>(
       `select area_id, max(name) as name, model, sum(qty)::float as qty from v_promoter_daily
         where period = $1 and category = 'HP' and regexp_replace(upper(model), '[^A-Z0-9]', '', 'g') like $2
@@ -294,6 +296,10 @@ export async function loadPcProduct(period: string, product: string, poKpiId: st
       `select area_id, max(name) as name, model, sum(qty)::float as qty, sum(picked)::float as picked from v_po_people
         where period = $1 and kpi_id = $2 and position = 'Promoter'
         group by area_id, upper(name), model`, [poPeriod, poKpiId]).catch(() => []) : Promise.resolve([]),
+    poKpiId ? q<{ area_id: string; position: string; qty: number; picked: number }>(
+      `select area_id, coalesce(nullif(position, ''), '(tanpa posisi)') as position, sum(qty)::float as qty, sum(picked)::float as picked from v_po_people
+        where period = $1 and kpi_id = $2 and position is distinct from 'Promoter'
+        group by 1, 2`, [poPeriod, poKpiId]).catch(() => []) : Promise.resolve([]),
   ]);
   const roll = (rows: { area_id: string; name: string; model: string; qty: number; picked?: number }[]) => {
     const m = new Map<string, PcProductRow>();
@@ -310,7 +316,10 @@ export async function loadPcProduct(period: string, product: string, poKpiId: st
     }
     return [...m.values()].sort((a, b) => b.qty - a.qty || a.name.localeCompare(b.name, 'id'));
   };
-  return { product, sales: roll(sales), po: roll(po), poPeriod };
+  return {
+    product, sales: roll(sales), po: roll(po), poPeriod,
+    nonPc: nonPc.map((r) => ({ areaId: r.area_id, position: r.position, qty: Number(r.qty), picked: Number(r.picked) })),
+  };
 }
 
 /* ---------- Beranda: grafik harian Sampit Big dan PC nosell per hari ---------- */
