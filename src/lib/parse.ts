@@ -299,54 +299,66 @@ const keyOf = (s: unknown) => String(s ?? '').toUpperCase().replace(/[^A-Z0-9]/g
 export const preorderKey = (kpiName: string) => keyOf(kpiName.replace(/^\s*(PO|PRE ?ORDER)\b/i, ''));
 
 /** Booking per karyawan per tipe (Booking SPU Name), untuk Detail PO di halaman promoter. picked = sudah diambil. */
-export type PreorderPerson = { area_id: string; name: string; position: string; model: string; qty: number; picked: number };
-export type PreorderResult = RekapResult & { period: string; lastDay: number; counted: number; picked: number; cancelled: number; otherActivities: Record<string, number>; otherMonths: number; people: PreorderPerson[] };
+export type PreorderPerson = { area_id: string; name: string; position: string; model: string; qty: number; picked: number; other?: boolean; pickup_date?: string | null };
+export type PreorderResult = RekapResult & { period: string; lastDay: number; counted: number; picked: number; cancelled: number; otherActivities: Record<string, number>; otherItems: Record<string, number>; otherMonths: number; people: PreorderPerson[] };
 
-/** Satu baris = satu booking. Dihitung: aktivitas yang cocok dengan nama KPI, status bukan Cancelled, bulan terbaru di file. */
+/** Satu baris = satu booking. Dihitung: aktivitas yang cocok dengan nama KPI, barang = HP produk itu (mis. Reno17 / Reno17 F),
+ *  status bukan Cancelled, bulan terbaru di file. Pre-order lain (aktivitas lain, aksesori, paper bag) dicatat terpisah (other). */
 export function parsePreorder(rows: Record<string, unknown>[], opts: { areas: AreaRef[]; aliases: AliasRef[]; kpiName: string }): PreorderResult {
   const areaOf = makeAreaMatcher(opts.areas, opts.aliases);
   const key = preorderKey(opts.kpiName);
-  const matching = rows.filter((r) => { const g = getter(r); return key && keyOf(g('Booking Activity Name')).includes(key); });
+  const actMatch = (g: ReturnType<typeof getter>) => !!key && keyOf(g('Booking Activity Name')).includes(key);
   const otherActivities: Record<string, number> = {};
-  for (const r of rows) {
-    const g = getter(r);
-    const act = String(g('Booking Activity Name') ?? '').trim();
-    if (!key || !keyOf(act).includes(key)) otherActivities[act || '(kosong)'] = (otherActivities[act || '(kosong)'] || 0) + 1;
+  const otherItems: Record<string, number> = {};
+  const all = rows.map((r) => { const g = getter(r); return { g, dt: toDate(g('Booking Time')), act: actMatch(g) }; });
+  for (const { g, act } of all) {
+    const name = String(g('Booking Activity Name') ?? '').trim();
+    if (!act) otherActivities[name || '(kosong)'] = (otherActivities[name || '(kosong)'] || 0) + 1;
   }
-  const dated = matching.map((r) => ({ r, g: getter(r), dt: toDate(getter(r)('Booking Time')) })).filter((x) => x.dt);
-  const period = dated.reduce((p, x) => { const k = `${x.dt!.y}-${String(x.dt!.m).padStart(2, '0')}`; return k > p ? k : p; }, '');
+  const period = all.filter((x) => x.act && x.dt).reduce((p, x) => { const k = `${x.dt!.y}-${String(x.dt!.m).padStart(2, '0')}`; return k > p ? k : p; }, '');
   const byArea = new Map<string, RekapRow>();
   const unknown = new Set<string>();
   const people = new Map<string, PreorderPerson>();
   let lastDay = 0, counted = 0, picked = 0, cancelled = 0, otherMonths = 0;
-  for (const { g, dt } of dated) {
-    if (`${dt!.y}-${String(dt!.m).padStart(2, '0')}` !== period) { otherMonths++; continue; }
+  for (const { g, dt, act } of all) {
+    if (!dt) continue;
+    if (`${dt.y}-${String(dt.m).padStart(2, '0')}` !== period) { if (act) otherMonths++; continue; }
     const status = String(g('Status') ?? '');
-    if (/CANCEL/i.test(status)) { cancelled++; continue; }
+    if (/CANCEL/i.test(status)) { if (act) cancelled++; continue; }
     const qty = Number(g('Booking Quantity')) || 1;
+    // Pickup dihitung dari kolom Pickup Time (tanggal diambil); status "Picked up" tanpa tanggal tetap dihitung diambil.
+    const pt = toDate(g('Pickup Time'));
+    const pickupDate = pt ? `${pt.y}-${String(pt.m).padStart(2, '0')}-${String(pt.d).padStart(2, '0')}` : null;
+    const isPicked = !!pickupDate || /PICKED/i.test(status);
+    const spu = String(g('Booking SPU Name') ?? g('Booking Model') ?? '').trim();
+    const model = modelType(spu) || '(tanpa tipe)';
+    // Di aktivitas yang cocok pun, hanya HP produk itu yang dihitung (paper bag / tempered glass tidak). Tanpa kolom barang: tetap dihitung.
+    const other = !act || (!!spu && !keyOf(model).startsWith(key));
+    if (act && other) otherItems[model] = (otherItems[model] || 0) + qty;
     const region = String(g('L9 Organization') ?? '').trim() || '(kosong)';
     const area_id = areaOf(region);
-    if (!area_id) unknown.add(region);
-    const k = area_id ?? `?${region}`;
-    const row = byArea.get(k) ?? { region, area_id, sales: '', target: null, actual: 0 };
-    row.actual += qty;
-    byArea.set(k, row);
-    lastDay = Math.max(lastDay, dt!.d);
-    counted += qty;
-    if (/PICKED/i.test(status)) picked += qty;
+    if (!other) {
+      if (!area_id) unknown.add(region);
+      const k = area_id ?? `?${region}`;
+      const row = byArea.get(k) ?? { region, area_id, sales: '', target: null, actual: 0 };
+      row.actual += qty;
+      byArea.set(k, row);
+      lastDay = Math.max(lastDay, dt.d);
+      counted += qty;
+      if (isPicked) picked += qty;
+    }
     const name = String(g('Employee Name') ?? '').replace(/\s+/g, ' ').trim();
     if (area_id && name) {
-      const model = modelType(String(g('Booking SPU Name') ?? g('Booking Model') ?? '')) || '(tanpa tipe)';
-      const pk = `${area_id}|${name.toUpperCase()}|${model}`;
-      const pp = people.get(pk) ?? { area_id, name, position: String(g('Employee Position') ?? '').trim(), model, qty: 0, picked: 0 };
+      const pk = `${other ? 'o' : 'k'}|${area_id}|${name.toUpperCase()}|${model}|${pickupDate ?? ''}`;
+      const pp = people.get(pk) ?? { area_id, name, position: String(g('Employee Position') ?? '').trim(), model, qty: 0, picked: 0, ...(other ? { other: true } : {}), ...(pickupDate ? { pickup_date: pickupDate } : {}) };
       pp.qty += qty;
-      if (/PICKED/i.test(status)) pp.picked += qty;
+      if (isPicked) pp.picked += qty;
       people.set(pk, pp);
     }
   }
   return {
     rows: [...byArea.values()].sort((a, b) => b.actual - a.actual), unknownAreas: [...unknown], headerRow: 1,
-    actualColumn: 'jumlah booking', targetColumn: null, period, lastDay, counted, picked, cancelled, otherActivities, otherMonths, people: [...people.values()],
+    actualColumn: 'jumlah booking', targetColumn: null, period, lastDay, counted, picked, cancelled, otherActivities, otherItems, otherMonths, people: [...people.values()],
   };
 }
 

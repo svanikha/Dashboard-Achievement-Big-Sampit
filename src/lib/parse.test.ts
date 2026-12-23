@@ -157,6 +157,21 @@ describe('pre-order', () => {
     expect(r.people.find((x) => x.name === 'BUDI')?.qty).toBe(1);
     expect([r.counted, r.picked]).toEqual([4, 1]);
   });
+  it('memisahkan pre-order lain dan barang bukan HP dari angka KPI', () => {
+    const p = (act: string, spu: string, status = 'Pending pick-up') => ({ ...b(act, 'PKY 1', '2026-12-10 10:00:00', status), 'Employee Name': 'SITI', 'Employee Position': 'Promoter', 'Booking SPU Name': spu });
+    const r = parsePreorder([
+      p('(ID) PRE ORDER RENO17 SERIES', 'OPPO Reno17 F 5G'), p('(ID) PRE ORDER RENO17 SERIES', 'PAPER BAG OPPO', 'Picked up'),
+      p('(ID) PRE ORDER WATCH 5', 'OPPO Watch 5'), p('(ID) PRE ORDER WATCH 5', 'OPPO Watch 5', 'Cancelled'),
+    ], { areas, aliases: [], kpiName: 'PO Reno17' });
+    expect(r.counted).toBe(1);
+    expect(r.rows[0].actual).toBe(1);
+    expect(Object.keys(r.otherItems)).toHaveLength(1);
+    expect(r.people.filter((x) => !x.other).map((x) => [x.model, x.qty])).toEqual([['Reno17 F', 1]]);
+    expect(r.people.filter((x) => x.other).map((x) => x.qty)).toEqual([1, 1]);
+    expect(r.cancelled).toBe(0);
+    const t = parsePreorder([{ ...p('(ID) PRE ORDER RENO17 SERIES', 'OPPO Reno17 5G', 'Pending pick-up'), 'Pickup Time': '2026-12-23 09:41:18' }], { areas, aliases: [], kpiName: 'PO Reno17' });
+    expect([t.picked, t.people[0].pickup_date]).toEqual([1, '2026-12-23']);
+  });
 });
 
 describe('PC (promoter)', () => {

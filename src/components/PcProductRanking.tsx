@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { ExportButton } from '@/components/ExportButton';
 import { Panel, PanelTitle } from '@/components/ui';
 import { estActual } from '@/lib/calc';
-import type { NonPcPo, PcProduct, PcProductRow } from '@/lib/data';
+import type { NonPcPo, OtherPo, PcProduct, PcProductRow, PickupDay } from '@/lib/data';
 import { compareModels } from '@/lib/parse';
 import { monthName, nf, pct } from '@/lib/format';
 import type { Dashboard } from '@/lib/types';
@@ -21,6 +21,8 @@ export function PcProductRanking({ d, data }: { d: Dashboard; data: PcProduct })
           empty={`Belum ada PO ${data.product} atas nama promoter di bulan ini. Data dari file pre-order (Booking Order); upload ulang file itu bila perlu.`} />
       </div>
       <PickupByArea d={d} product={data.product} rows={data.po} nonPc={data.nonPc} period={data.poPeriod} />
+      <PickupDaily product={data.product} days={data.pickupDaily} totalPo={data.po.reduce((s, r) => s + r.qty, 0) + data.nonPc.reduce((s, r) => s + r.qty, 0)} period={data.poPeriod} />
+      <OtherPreorders product={data.product} rows={data.others} period={data.poPeriod} />
     </div>
   );
 }
@@ -76,7 +78,7 @@ function PickupTable({ d, product, rows: all, period }: { d: Dashboard; product:
           </table>
         </div>
       )}
-      <p className="mb-0 mt-3 text-xs text-muted">Pickup = PO dengan status &quot;Picked up&quot; di file pre-order terakhir. Belum = PO yang masih menunggu diambil (pending/unpaid). PO yang dibatalkan tidak dihitung. Upload ulang file pre-order terbaru untuk memperbarui angka pickup.</p>
+      <p className="mb-0 mt-3 text-xs text-muted">Pickup = PO yang sudah punya tanggal di kolom Pickup Time pada file pre-order terakhir. Belum = PO yang masih menunggu diambil (pending/unpaid). PO yang dibatalkan tidak dihitung. Upload ulang file pre-order terbaru untuk memperbarui angka pickup.</p>
     </Panel>
   );
 }
@@ -146,6 +148,75 @@ function PickupByArea({ d, product, rows, nonPc, period }: { d: Dashboard; produ
         </tr></tfoot>
       </table>
       <p className="mb-0 mt-3 text-xs text-muted">PC = posisi Promoter. Non-PC = PO yang dibuat posisi lain{posNote ? `: ${posNote}` : ''}. Total = PC + Non-PC, diurutkan dari % pickup total tertinggi.</p>
+    </Panel>
+  );
+}
+
+const BLN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+const HARI = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+const fmtDate = (s: string) => { const [y, m, d] = s.split('-').map(Number); return `${HARI[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]}, ${d} ${BLN[m - 1]} ${y}`; };
+
+/** Pickup per tanggal diambil (kolom Pickup Time), dengan kumulatif dan persentase dari total PO. */
+function PickupDaily({ product, days, totalPo, period }: { product: string; days: PickupDay[]; totalPo: number; period: string }) {
+  if (days.length === 0) return null;
+  const id = 'pc-product-pickup-daily';
+  let cum = 0;
+  const rows = days.map((x) => { cum += x.pc + x.nonPc; return { ...x, cum }; });
+  const t = days.reduce((s, x) => ({ pc: s.pc + x.pc, nonPc: s.nonPc + x.nonPc }), { pc: 0, nonPc: 0 });
+  return (
+    <Panel id={id}>
+      <PanelTitle title={`Pickup ${product} per Tanggal`} right={<ExportButton target={id} filename={`${id}-${period}`} />} />
+      <table className="t compact">
+        <thead><tr>
+          <th className="text-left">Tanggal pickup</th><th className="num">PC</th><th className="num">Non-PC</th><th className="num !text-blue-dark">Total</th>
+          <th className="mh num">Kumulatif</th><th className="num !text-brown">% dari PO</th>
+        </tr></thead>
+        <tbody>
+          {rows.map((x) => (
+            <tr key={x.date}>
+              <td className="font-bold">{fmtDate(x.date)}<span className="ms block text-[11px] font-medium text-muted">kumulatif {nf(x.cum)}</span></td>
+              <td className="num">{nf(x.pc)}</td><td className="num">{nf(x.nonPc)}</td><td className="num font-extrabold text-blue-dark">{nf(x.pc + x.nonPc)}</td>
+              <td className="mh num">{nf(x.cum)}</td><td className="num font-bold text-brown">{pct(rate(x.cum, totalPo))}</td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot><tr>
+          <td className="font-extrabold">Total</td><td className="num">{nf(t.pc)}</td><td className="num">{nf(t.nonPc)}</td><td className="num">{nf(t.pc + t.nonPc)}</td>
+          <td className="mh num">{nf(t.pc + t.nonPc)}</td><td className="num">{pct(rate(t.pc + t.nonPc, totalPo))}</td>
+        </tr></tfoot>
+      </table>
+      <p className="mb-0 mt-3 text-xs text-muted">Pickup dihitung menurut tanggal di kolom Pickup Time. % dari PO = pickup kumulatif ÷ total PO {product} ({nf(totalPo)}).</p>
+    </Panel>
+  );
+}
+
+/** Pre-order di luar KPI (produk lain seperti Watch 5 / Find X10, aksesori, paper bag): dipisah, tidak masuk ranking. */
+function OtherPreorders({ product, rows, period }: { product: string; rows: OtherPo[]; period: string }) {
+  if (rows.length === 0) return null;
+  const id = 'pc-product-other-po';
+  const t = rows.reduce((s, r) => ({ qty: s.qty + r.qty, picked: s.picked + r.picked, pc: s.pc + r.pc }), { qty: 0, picked: 0, pc: 0 });
+  return (
+    <Panel id={id}>
+      <PanelTitle title="Pre-order Lain" right={<ExportButton target={id} filename={`${id}-${period}`} />} />
+      <table className="t compact">
+        <thead><tr>
+          <th className="text-left">Barang</th><th className="num">PO</th><th className="mh num">oleh PC</th><th className="mh num">oleh Non-PC</th>
+          <th className="num !text-blue-dark">Pickup</th><th className="num !text-brown">% Pickup</th>
+        </tr></thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.model}>
+              <td className="font-bold">{r.model}</td><td className="num">{nf(r.qty)}</td><td className="mh num">{nf(r.pc)}</td><td className="mh num">{nf(r.qty - r.pc)}</td>
+              <td className="num font-extrabold text-blue-dark">{nf(r.picked)}</td><td className={`num font-bold ${pctTone(rate(r.picked, r.qty))}`}>{pct(rate(r.picked, r.qty))}</td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot><tr>
+          <td className="font-extrabold">Total</td><td className="num">{nf(t.qty)}</td><td className="mh num">{nf(t.pc)}</td><td className="mh num">{nf(t.qty - t.pc)}</td>
+          <td className="num">{nf(t.picked)}</td><td className="num">{pct(rate(t.picked, t.qty))}</td>
+        </tr></tfoot>
+      </table>
+      <p className="mb-0 mt-3 text-xs text-muted">Booking di file pre-order yang bukan HP {product}: pre-order produk lain, aksesori, dan paper bag. Tidak dihitung di ranking, pickup, maupun angka KPI PO {product}. PO yang dibatalkan tidak dihitung.</p>
     </Panel>
   );
 }
