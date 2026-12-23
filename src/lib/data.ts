@@ -272,14 +272,19 @@ export async function loadPromoterDetail(name: string, period: string): Promise<
 
 /* ---------- Ranking produk per PC (mis. Reno17): penjualan dan PO per promoter ---------- */
 
-export type PcProductRow = { areaId: string; name: string; qty: number; models: Record<string, number>; picked?: number };
-export type PcProduct = { product: string; sales: PcProductRow[]; po: PcProductRow[] };
+export type PcProductRow = { areaId: string; name: string; qty: number; models: Record<string, number>; picked?: number; pickedModels?: Record<string, number> };
+/** poPeriod = bulan data PO yang dipakai: bulan ini, atau bulan PO terakhir sebelumnya bila PO sudah ditutup. */
+export type PcProduct = { product: string; sales: PcProductRow[]; po: PcProductRow[]; poPeriod: string };
 
 const productKey = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 /** product = nama seri dari KPI pre-order, mis. "Reno17". Penjualan dari scan promoter (HP), PO dari file Booking Order (posisi Promoter). */
 export async function loadPcProduct(period: string, product: string, poKpiId: string | null): Promise<PcProduct> {
   const key = productKey(product);
+  // PO sudah ditutup tapi pickup masih berjalan: bila bulan ini belum ada PO, pakai bulan PO terakhir sebelumnya.
+  const poPeriod = poKpiId
+    ? (await q<{ p: string | null }>(`select max(period) as p from v_po_people where kpi_id = $1 and period <= $2`, [poKpiId, period]).catch(() => []))[0]?.p ?? period
+    : period;
   const [sales, po] = await Promise.all([
     key ? q<{ area_id: string; name: string; model: string; qty: number }>(
       `select area_id, max(name) as name, model, sum(qty)::float as qty from v_promoter_daily
@@ -288,21 +293,24 @@ export async function loadPcProduct(period: string, product: string, poKpiId: st
     poKpiId ? q<{ area_id: string; name: string; model: string; qty: number; picked: number }>(
       `select area_id, max(name) as name, model, sum(qty)::float as qty, sum(picked)::float as picked from v_po_people
         where period = $1 and kpi_id = $2 and position = 'Promoter'
-        group by area_id, upper(name), model`, [period, poKpiId]).catch(() => []) : Promise.resolve([]),
+        group by area_id, upper(name), model`, [poPeriod, poKpiId]).catch(() => []) : Promise.resolve([]),
   ]);
   const roll = (rows: { area_id: string; name: string; model: string; qty: number; picked?: number }[]) => {
     const m = new Map<string, PcProductRow>();
     for (const r of rows) {
       const k = `${r.area_id}|${r.name.toUpperCase()}`;
-      const x = m.get(k) ?? { areaId: r.area_id, name: r.name, qty: 0, models: {}, ...(r.picked != null ? { picked: 0 } : {}) };
+      const x = m.get(k) ?? { areaId: r.area_id, name: r.name, qty: 0, models: {}, ...(r.picked != null ? { picked: 0, pickedModels: {} } : {}) };
       x.qty += Number(r.qty);
       x.models[r.model] = (x.models[r.model] ?? 0) + Number(r.qty);
-      if (r.picked != null) x.picked = (x.picked ?? 0) + Number(r.picked);
+      if (r.picked != null) {
+        x.picked = (x.picked ?? 0) + Number(r.picked);
+        if (Number(r.picked) > 0) x.pickedModels![r.model] = (x.pickedModels![r.model] ?? 0) + Number(r.picked);
+      }
       m.set(k, x);
     }
     return [...m.values()].sort((a, b) => b.qty - a.qty || a.name.localeCompare(b.name, 'id'));
   };
-  return { product, sales: roll(sales), po: roll(po) };
+  return { product, sales: roll(sales), po: roll(po), poPeriod };
 }
 
 /* ---------- Beranda: grafik harian Sampit Big dan PC nosell per hari ---------- */

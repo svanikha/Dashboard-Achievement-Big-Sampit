@@ -300,7 +300,7 @@ export const preorderKey = (kpiName: string) => keyOf(kpiName.replace(/^\s*(PO|P
 
 /** Booking per karyawan per tipe (Booking SPU Name), untuk Detail PO di halaman promoter. picked = sudah diambil. */
 export type PreorderPerson = { area_id: string; name: string; position: string; model: string; qty: number; picked: number };
-export type PreorderResult = RekapResult & { period: string; lastDay: number; counted: number; cancelled: number; otherActivities: Record<string, number>; otherMonths: number; people: PreorderPerson[] };
+export type PreorderResult = RekapResult & { period: string; lastDay: number; counted: number; picked: number; cancelled: number; otherActivities: Record<string, number>; otherMonths: number; people: PreorderPerson[] };
 
 /** Satu baris = satu booking. Dihitung: aktivitas yang cocok dengan nama KPI, status bukan Cancelled, bulan terbaru di file. */
 export function parsePreorder(rows: Record<string, unknown>[], opts: { areas: AreaRef[]; aliases: AliasRef[]; kpiName: string }): PreorderResult {
@@ -318,7 +318,7 @@ export function parsePreorder(rows: Record<string, unknown>[], opts: { areas: Ar
   const byArea = new Map<string, RekapRow>();
   const unknown = new Set<string>();
   const people = new Map<string, PreorderPerson>();
-  let lastDay = 0, counted = 0, cancelled = 0, otherMonths = 0;
+  let lastDay = 0, counted = 0, picked = 0, cancelled = 0, otherMonths = 0;
   for (const { g, dt } of dated) {
     if (`${dt!.y}-${String(dt!.m).padStart(2, '0')}` !== period) { otherMonths++; continue; }
     const status = String(g('Status') ?? '');
@@ -333,6 +333,7 @@ export function parsePreorder(rows: Record<string, unknown>[], opts: { areas: Ar
     byArea.set(k, row);
     lastDay = Math.max(lastDay, dt!.d);
     counted += qty;
+    if (/PICKED/i.test(status)) picked += qty;
     const name = String(g('Employee Name') ?? '').replace(/\s+/g, ' ').trim();
     if (area_id && name) {
       const model = modelType(String(g('Booking SPU Name') ?? g('Booking Model') ?? '')) || '(tanpa tipe)';
@@ -345,7 +346,7 @@ export function parsePreorder(rows: Record<string, unknown>[], opts: { areas: Ar
   }
   return {
     rows: [...byArea.values()].sort((a, b) => b.actual - a.actual), unknownAreas: [...unknown], headerRow: 1,
-    actualColumn: 'jumlah booking', targetColumn: null, period, lastDay, counted, cancelled, otherActivities, otherMonths, people: [...people.values()],
+    actualColumn: 'jumlah booking', targetColumn: null, period, lastDay, counted, picked, cancelled, otherActivities, otherMonths, people: [...people.values()],
   };
 }
 
