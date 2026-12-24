@@ -12,7 +12,9 @@ export type PromoterUnits = { name: string; units: number; iot: number; series: 
 /** promoters: promoter (Position = Promoter) per area_id yang men-scan di bulan itu, dengan unit HP-nya. */
 /** Penjualan harian satu promoter per tipe (A6c, Reno16 F, Enco Buds3, ...). */
 export type PromoterDay = { area_id: string; name: string; day: number; model: string; series: string; category: 'HP' | 'IoT'; qty: number };
-export type MonthData = { period: string; lastDay: number; hp: number; iot: number; rows: DailyRow[]; promoters: Record<string, PromoterUnits[]>; promoterDays: PromoterDay[] };
+/** Penjualan harian per area per tipe, semua karyawan (setelah pengecualian demo/sistem). */
+export type ModelDay = { area_id: string; day: number; model: string; category: 'HP' | 'IoT'; qty: number };
+export type MonthData = { period: string; lastDay: number; hp: number; iot: number; rows: DailyRow[]; promoters: Record<string, PromoterUnits[]>; promoterDays: PromoterDay[]; modelDays: ModelDay[] };
 
 const VARIANT_RANK: Record<string, number> = { C: 0, X: 1, '': 2, S: 3, F: 4, PRO: 5, 'PRO MAX': 6, PLUS: 7, ULTRA: 8 };
 /** Urutan tipe dalam satu seri sesuai kebiasaan tim: A6c, A6x, A6, A6s, A7 Pro · Reno15, Reno16 · Find X9, Find X9 Ultra. */
@@ -146,7 +148,7 @@ export function parseVerification(
 ): VerificationResult {
   const classify = makeClassifier(opts.series, opts.excludePattern);
   const areaOf = makeAreaMatcher(opts.areas, opts.aliases);
-  const months: Record<string, MonthData & { idx: Map<string, DailyRow>; pdIdx?: Map<string, PromoterDay> }> = {};
+  const months: Record<string, MonthData & { idx: Map<string, DailyRow>; pdIdx?: Map<string, PromoterDay>; mdIdx?: Map<string, ModelDay> }> = {};
   const unknownAreas: Record<string, number> = {};
   const notCounted: Record<string, number> = {};
   const execs: Record<string, Record<string, number>> = {};
@@ -184,7 +186,7 @@ export function parseVerification(
       const pName = String(get('Employee Name') ?? '').trim();
       if (pArea && pName && norm(get('Position')) === 'PROMOTER' && !exclusionReason(pName, get('Position'))) {
         const per = `${dt.y}-${String(dt.m).padStart(2, '0')}`;
-        const PM = months[per] ??= { period: per, lastDay: 0, hp: 0, iot: 0, rows: [], promoters: {}, promoterDays: [], idx: new Map(), pdIdx: new Map() };
+        const PM = months[per] ??= { period: per, lastDay: 0, hp: 0, iot: 0, rows: [], promoters: {}, promoterDays: [], modelDays: [], idx: new Map(), pdIdx: new Map(), mdIdx: new Map() };
         const list = (PM.promoters[pArea] ??= []);
         let pr = list.find((x) => norm(x.name) === norm(pName));
         if (!pr) { pr = { name: pName, units: 0, iot: 0, series: {}, store: '', stores: {} }; list.push(pr); }
@@ -219,12 +221,19 @@ export function parseVerification(
     const areaId = areaOf(region);
     if (!areaId) { const k = String(region).trim(); unknownAreas[k] = (unknownAreas[k] || 0) + qty; continue; }
     const period = `${dt.y}-${String(dt.m).padStart(2, '0')}`;
-    const M = months[period] ??= { period, lastDay: 0, hp: 0, iot: 0, rows: [], promoters: {}, promoterDays: [], idx: new Map(), pdIdx: new Map() };
+    const M = months[period] ??= { period, lastDay: 0, hp: 0, iot: 0, rows: [], promoters: {}, promoterDays: [], modelDays: [], idx: new Map(), pdIdx: new Map(), mdIdx: new Map() };
     const store = cleanStore(get('Store Name'));
     const key = `${dt.d}|${areaId}|${rule.name}|${store}`;
     let row = M.idx.get(key);
     if (!row) { row = { day: dt.d, area_id: areaId, series: rule.name, category: rule.category, store, qty: 0 }; M.idx.set(key, row); M.rows.push(row); }
     row.qty += qty;
+    {
+      const mt = modelType(model);
+      const mk = `${dt.d}|${areaId}|${mt}`;
+      let md = M.mdIdx!.get(mk);
+      if (!md) { md = { area_id: areaId, day: dt.d, model: mt, category: rule.category, qty: 0 }; M.mdIdx!.set(mk, md); M.modelDays.push(md); }
+      md.qty += qty;
+    }
     M.lastDay = Math.max(M.lastDay, dt.d);
     if (rule.category === 'HP') M.hp += qty; else M.iot += qty;
     used++;
@@ -235,8 +244,8 @@ export function parseVerification(
   }
   const out: Record<string, MonthData> = {};
   // Bulan yang hanya berisi scan promoter tanpa penjualan HP/IoT tidak ikut (supaya tidak mengganti data bulan itu).
-  for (const [k, { idx: _idx, pdIdx: _pd, ...m }] of Object.entries(months)) {
-    void _idx; void _pd;
+  for (const [k, { idx: _idx, pdIdx: _pd, mdIdx: _md, ...m }] of Object.entries(months)) {
+    void _idx; void _pd; void _md;
     if (!m.rows.length) continue;
     for (const list of Object.values(m.promoters)) for (const pr of list) {
       pr.store = Object.entries(pr.stores ?? {}).sort((x, y) => y[1] - x[1])[0]?.[0] ?? '';

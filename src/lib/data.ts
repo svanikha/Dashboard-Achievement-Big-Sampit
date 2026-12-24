@@ -2,7 +2,7 @@ import 'server-only';
 import { compareModels } from './parse';
 import { q, q1 } from './db';
 import { daysInMonth, NON_TRAINER, prevPeriod, timeGone } from './calc';
-import { HEROES, parseTargets, type HeroRow } from './heroes';
+import { HEROES, parseTargets, type HeroRow, AREA_PROGRAM } from './heroes';
 import { jakartaToday } from './format';
 import type { AreaInfo, Dashboard, KpiData, Settings, TrainerInfo } from './types';
 
@@ -381,7 +381,8 @@ export async function loadHomeExtras(period: string, areaIds: string[] | null = 
 
 /* ---------- Reno17 Heroes: sell-out produk per PC dalam periode program (bisa melewati dua bulan) ---------- */
 
-export type HeroesData = { rows: HeroRow[]; lastDate: string | null; hasTargets: boolean };
+/** area*: penjualan Reno17 semua karyawan per area dalam periode AREA_PROGRAM, dan target area (id area → target). */
+export type HeroesData = { rows: HeroRow[]; lastDate: string | null; hasTargets: boolean; areaQty: Record<string, number>; areaTargets: Record<string, number>; areaLast: string | null };
 
 export async function loadHeroes(): Promise<HeroesData> {
   const key = HEROES.product.replace(/[^A-Z0-9]/g, '');
@@ -396,6 +397,23 @@ export async function loadHeroes(): Promise<HeroesData> {
         group by area_id, upper(trim(name)), model`, [`${key}%`, HEROES.start, HEROES.end]),
     q1<{ value: string }>(`select value from app_secrets where key = 'heroes_targets'`).catch(() => null),
   ]);
+  const akey = AREA_PROGRAM.product.replace(/[^A-Z0-9]/g, '');
+  const [aRows, aTgt, areas] = await Promise.all([
+    q<{ area_id: string; qty: number; last: string }>(
+      `select area_id, sum(qty)::float as qty, max(period || '-' || lpad(day::text, 2, '0')) as last from v_model_daily
+        where category = 'HP' and qty > 0 and regexp_replace(upper(model), '[^A-Z0-9]', '', 'g') like $1
+          and (period || '-' || lpad(day::text, 2, '0')) between $2 and $3
+        group by area_id`, [`${akey}%`, AREA_PROGRAM.start, AREA_PROGRAM.end]).catch(() => []),
+    q1<{ value: string }>(`select value from app_secrets where key = 'heroes_area_targets'`).catch(() => null),
+    q<{ id: string; name: string }>(`select id, name from areas`),
+  ]);
+  const byName = new Map(areas.map((a) => [a.name.toUpperCase().replace(/\s+/g, ' '), a.id]));
+  const tByName = aTgt?.value ? parseTargets(aTgt.value) : Object.fromEntries(Object.entries(AREA_PROGRAM.targets).map(([k, v]) => [k.toUpperCase(), v]));
+  const areaTargets: Record<string, number> = {};
+  for (const [n, v] of Object.entries(tByName)) { const id = byName.get(n); if (id) areaTargets[id] = v; }
+  const areaQty: Record<string, number> = {};
+  let areaLast: string | null = null;
+  for (const r of aRows) { areaQty[r.area_id] = Number(r.qty); if (!areaLast || r.last > areaLast) areaLast = r.last; }
   const targets = parseTargets(tgt?.value ?? '');
   const m = new Map<string, HeroRow>();
   let lastDate: string | null = null;
@@ -407,5 +425,5 @@ export async function loadHeroes(): Promise<HeroesData> {
     m.set(k, x);
     if (!lastDate || r.last > lastDate) lastDate = r.last;
   }
-  return { rows: [...m.values()], lastDate, hasTargets: Object.keys(targets).length > 0 };
+  return { rows: [...m.values()], lastDate, hasTargets: Object.keys(targets).length > 0, areaQty, areaTargets, areaLast };
 }
