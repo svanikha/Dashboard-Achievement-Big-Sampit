@@ -1,7 +1,7 @@
 /* Skema database. Dijalankan otomatis (idempoten) saat aplikasi pertama kali tersambung ke database,
    jadi tidak ada SQL yang perlu dijalankan manual. Tambahkan perubahan baru di akhir sebagai langkah baru. */
 
-export const SCHEMA_VERSION = 7;
+export const SCHEMA_VERSION = 8;
 
 export const SCHEMA_SQL = /* sql */ `
 create extension if not exists pgcrypto;
@@ -205,6 +205,20 @@ alter table po_people add column if not exists other boolean not null default fa
 alter table po_people add column if not exists pickup_date date;
 create or replace view v_po_people as
   select p.* from po_people p join uploads u on u.id = p.upload_id where u.status = 'aktif';
+
+-- v8: penjualan harian per area per tipe (semua karyawan setelah pengecualian), untuk ranking sales/trainer per produk.
+create table if not exists model_daily (
+  upload_id uuid not null references uploads(id) on delete cascade,
+  period text not null,
+  area_id uuid not null references areas(id) on delete cascade,
+  day int not null,
+  model text not null,
+  category text not null,
+  qty numeric not null default 0
+);
+create index if not exists model_daily_period_idx on model_daily(period);
+create or replace view v_model_daily as
+  select m.* from model_daily m join uploads u on u.id = m.upload_id where u.status = 'aktif';
 
 create table if not exists schema_meta (id int primary key default 1, version int not null);
 `;

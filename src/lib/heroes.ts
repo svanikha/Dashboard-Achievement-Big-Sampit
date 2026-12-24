@@ -14,6 +14,28 @@ export const HEROES = {
   ],
 } as const;
 
+/** Ranking sales (area) & trainer Reno17 dalam periode target area. Target trainer = jumlah target area yang dipegang.
+ *  targets = bawaan (dari tabel target Nikha); admin bisa menggantinya di Pengaturan. */
+export const AREA_PROGRAM = {
+  title: 'Reno17 23–31 Desember',
+  product: 'RENO17',
+  start: '2026-12-23',
+  end: '2026-12-31',
+  targets: {
+    'Sampit Kota 1': 20, 'PKY 1': 30, 'Lamandau': 10, 'Pangkalanbun 2': 10, 'Pangkalanbun 1': 15,
+    'Kasongan': 10, 'Puruk Cahu': 10, 'PKY 2': 15, 'Gunung Mas': 10, 'Muara Teweh': 10,
+  } as Record<string, number>,
+};
+
+/** Hari ke-berapa dari total hari periode, menurut tanggal data terakhir (mis. 23 Des dari 23–31 Des = 1/9). */
+export function periodTimeGone(start: string, end: string, last: string | null): number {
+  if (!last || last < start) return 0;
+  const t = (s: string) => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10));
+  const total = (t(end) - t(start)) / 86_400_000 + 1;
+  const done = (t(last > end ? end : last) - t(start)) / 86_400_000 + 1;
+  return Math.min(1, done / total);
+}
+
 export type HeroRow = { areaId: string; name: string; units: number; models: Record<string, number>; target: number | null };
 export type HeroResult = HeroRow & { pct: number | null; unitRank: number | null; pctRank: number | null; reward: number; track: 'unit' | 'pct' | null };
 

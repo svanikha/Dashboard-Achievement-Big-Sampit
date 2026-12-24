@@ -88,6 +88,22 @@ export async function appendPromoterDays(uploadId: string, rows: z.infer<typeof 
   return { ok: 'ok' };
 }
 
+const modelDay = z.object({ area_id: uuid, day: z.number().int().min(1).max(31), model: z.string().max(120), category: z.enum(['HP', 'IoT']), qty: z.number() });
+
+/** Langkah 2c: penjualan harian per area per tipe (semua karyawan). */
+export async function appendModelDays(uploadId: string, rows: z.infer<typeof modelDay>[]): Promise<Result> {
+  await requireAdmin();
+  const id = uuid.parse(uploadId);
+  const list = z.array(modelDay).max(5000).parse(rows);
+  const up = await q<{ period: string }>(`select period from uploads where id = $1 and status = 'proses'`, [id]);
+  if (!up[0]) return { error: 'Upload tidak ditemukan atau sudah selesai.' };
+  await q(
+    `insert into model_daily (upload_id, period, area_id, day, model, category, qty)
+     select $1, $2, * from unnest($3::uuid[], $4::int[], $5::text[], $6::text[], $7::numeric[])`,
+    [id, up[0].period, list.map((r) => r.area_id), list.map((r) => r.day), list.map((r) => r.model), list.map((r) => r.category), list.map((r) => r.qty)]);
+  return { ok: 'ok' };
+}
+
 /** Langkah 3: aktifkan upload. Mode ganti: data lama bulan itu ditandai "diganti" dan barisnya dihapus. */
 export async function finishVerificationUpload(ids: string[], mode: 'replace' | 'append'): Promise<Result> {
   await requireAdmin();
@@ -103,6 +119,7 @@ export async function finishVerificationUpload(ids: string[], mode: 'replace' | 
             await c.query('delete from daily_sales where upload_id = any($1::uuid[])', [old.rows.map((o) => o.id)]);
             await c.query('delete from promoters where upload_id = any($1::uuid[])', [old.rows.map((o) => o.id)]);
             await c.query('delete from promoter_daily where upload_id = any($1::uuid[])', [old.rows.map((o) => o.id)]);
+            await c.query('delete from model_daily where upload_id = any($1::uuid[])', [old.rows.map((o) => o.id)]);
           }
         }
       }
@@ -373,13 +390,15 @@ export async function clearViewerPassword(): Promise<Result> {
 
 /* ---------- Target per PC untuk Reno17 Heroes (jalur persentase) ---------- */
 
-export async function setHeroesTargets(text: string): Promise<Result> {
+export async function setHeroesTargets(text: string, kind: 'pc' | 'area' = 'pc'): Promise<Result> {
   const me = await requireAdmin();
   const raw = String(text ?? '').slice(0, 50_000);
   const n = Object.keys(parseTargets(raw)).length;
-  if (n) await q(`insert into app_secrets (key, value) values ('heroes_targets', $1) on conflict (key) do update set value = excluded.value, updated_at = now()`, [raw]);
-  else await q(`delete from app_secrets where key = 'heroes_targets'`);
-  await audit(me, 'atur target Reno17 Heroes', `${n} PC`);
+  const key = kind === 'area' ? 'heroes_area_targets' : 'heroes_targets';
+  if (n) await q(`insert into app_secrets (key, value) values ($1, $2) on conflict (key) do update set value = excluded.value, updated_at = now()`, [key, raw]);
+  else await q(`delete from app_secrets where key = $1`, [key]);
+  await audit(me, kind === 'area' ? 'atur target area Reno17' : 'atur target Reno17 Heroes', `${n} ${kind === 'area' ? 'area' : 'PC'}`);
   updateTag(DATA_TAG);
+  if (kind === 'area') return { ok: n ? `Target ${n} area tersimpan. Ranking sales & trainer sudah diperbarui.` : 'Target area dikosongkan; kembali ke target bawaan.' };
   return { ok: n ? `Target ${n} PC tersimpan. Ranking persentase sudah diperbarui.` : 'Target dikosongkan.' };
 }

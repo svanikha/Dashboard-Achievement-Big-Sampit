@@ -2,12 +2,74 @@ import Link from 'next/link';
 import { ExportButton } from '@/components/ExportButton';
 import { Panel, PanelTitle } from '@/components/ui';
 import type { HeroesData } from '@/lib/data';
-import { fmtDay, HEROES, heroWinners, type HeroResult } from '@/lib/heroes';
+import { AREA_PROGRAM, fmtDay, HEROES, heroWinners, periodTimeGone, type HeroResult } from '@/lib/heroes';
 import { compareModels } from '@/lib/parse';
 import { nf, pct } from '@/lib/format';
 import type { Dashboard } from '@/lib/types';
 
 const rp = (n: number) => `Rp ${nf(n)}`;
+const BLN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+/** "2026-12-23" → "23 Des". */
+const shortDay = (iso: string) => `${+iso.slice(8, 10)} ${BLN[+iso.slice(5, 7) - 1]}`;
+const achTone = (r: number | null) => (r == null ? 'text-muted' : r >= 1 ? 'text-blue-dark' : r >= 0.5 ? 'text-ink' : 'text-brown');
+
+/** Ranking sales (per area) dan trainer untuk Reno17 dalam periode target area: target, qty sell out (semua karyawan), Ach %. */
+function AreaTrainerRanking({ d, data }: { d: Dashboard; data: HeroesData }) {
+  const tg = periodTimeGone(AREA_PROGRAM.start, AREA_PROGRAM.end, data.areaLast);
+  const ach = (q: number, t: number) => (t > 0 ? q / t : null);
+  const areas = d.areas.map((a) => ({ a, t: data.areaTargets[a.id] ?? 0, q: data.areaQty[a.id] ?? 0 }))
+    .filter((x) => x.t > 0 || x.q > 0)
+    .sort((x, y) => (ach(y.q, y.t) ?? -1) - (ach(x.q, x.t) ?? -1) || y.q - x.q);
+  const tot = areas.reduce((s, x) => ({ t: s.t + x.t, q: s.q + x.q }), { t: 0, q: 0 });
+  const name = new Map(d.areas.map((a) => [a.id, a.name]));
+  const trainers = d.trainers.map((tr) => ({
+    tr, t: tr.areaIds.reduce((s, id) => s + (data.areaTargets[id] ?? 0), 0), q: tr.areaIds.reduce((s, id) => s + (data.areaQty[id] ?? 0), 0),
+  })).filter((x) => x.tr.areaIds.length > 0).sort((x, y) => (ach(y.q, y.t) ?? -1) - (ach(x.q, x.t) ?? -1) || y.q - x.q);
+  const head = (id: string, title: string) => (
+    <PanelTitle title={title} right={<span className="flex items-center gap-3"><span className="text-sm font-semibold text-brown">Time Gone {pct(tg)}</span><ExportButton target={id} filename={`reno17-${id}`} /></span>} />
+  );
+  const achCell = (q: number, t: number) => { const r = ach(q, t); return <td className={`num text-lg font-extrabold ${achTone(r)}`}>{pct(r)}</td>; };
+  return (
+    <>
+      <h2 className="m-0 text-2xl font-extrabold tracking-tight text-blue-dark sm:text-3xl">{AREA_PROGRAM.title}</h2>
+      {!data.areaLast && (
+        <p className="m-0 rounded-xl bg-brown-tint px-3 py-2 text-sm font-semibold text-brown">Belum ada penjualan Reno17 mulai {fmtDay(AREA_PROGRAM.start)}. Ranking terisi setelah file Sell Out yang memuat tanggal itu di-upload (upload ulang file Sell Out bila sudah pernah di-upload sebelum fitur ini ada).</p>
+      )}
+      <div className="flex flex-wrap items-start gap-6">
+        <Panel id="area-reno17-sales" className="flex-[1_1_560px]">
+          {head('area-reno17-sales', 'Ranking Sales')}
+          <table className="t compact">
+            <thead><tr><th className="text-center">Rank</th><th className="text-left">Area</th><th className="mh text-left">Sales</th><th className="num">Target</th><th className="num !text-blue-dark">Qty</th><th className="num !text-brown">Ach %</th></tr></thead>
+            <tbody>{areas.map((x, i) => (
+              <tr key={x.a.id}>
+                <td className="text-center font-extrabold text-blue-dark">{i + 1}</td>
+                <td className="font-bold"><Link href={`/area?periode=${d.period}&area=${x.a.id}`} className="text-ink no-underline">{x.a.name}</Link><span className="ms block text-[11px] font-medium text-muted">{x.a.salesName || '–'}</span></td>
+                <td className="mh text-ink2">{x.a.salesName || '–'}</td>
+                <td className="num">{nf(x.t)}</td><td className="num font-extrabold text-blue-dark">{nf(x.q)}</td>{achCell(x.q, x.t)}
+              </tr>
+            ))}</tbody>
+            <tfoot><tr><td /><td className="font-extrabold">Sampit Big</td><td className="mh" /><td className="num">{nf(tot.t)}</td><td className="num">{nf(tot.q)}</td><td className="num">{pct(ach(tot.q, tot.t))}</td></tr></tfoot>
+          </table>
+        </Panel>
+        <Panel id="area-reno17-trainer" className="flex-[1_1_420px]">
+          {head('area-reno17-trainer', 'Ranking Trainer')}
+          <table className="t compact">
+            <thead><tr><th className="text-center">Rank</th><th className="text-left">Trainer</th><th className="num">Target</th><th className="num !text-blue-dark">Qty</th><th className="num !text-brown">Ach %</th></tr></thead>
+            <tbody>{trainers.map((x, i) => (
+              <tr key={x.tr.id}>
+                <td className="text-center font-extrabold text-blue-dark">{i + 1}</td>
+                <td className="font-bold">{x.tr.nonTrainer ? x.tr.name : <Link href={`/trainer/${x.tr.id}?periode=${d.period}`} className="text-ink no-underline">{x.tr.name}</Link>}
+                  <span className="block text-[11px] font-medium text-muted">{x.tr.areaIds.map((id) => name.get(id)).join(', ')}</span></td>
+                <td className="num">{nf(x.t)}</td><td className="num font-extrabold text-blue-dark">{nf(x.q)}</td>{achCell(x.q, x.t)}
+              </tr>
+            ))}</tbody>
+          </table>
+        </Panel>
+      </div>
+      <p className="-mt-3 mb-0 text-xs text-muted">Periode {fmtDay(AREA_PROGRAM.start)} – {fmtDay(AREA_PROGRAM.end)}{data.areaLast ? `, data s/d ${fmtDay(data.areaLast)}` : ''}. Qty = unit Reno17 (semua varian) yang terjual di area itu oleh semua karyawan, tanpa unit demo dan scan sistem otomatis. Ach % = Qty ÷ Target. Target trainer = jumlah target area yang dipegang. Target area bisa diubah admin di Pengaturan.</p>
+    </>
+  );
+}
 
 /** Bagian Sell Out Reno17: aturan Reno17 Heroes dan dua ranking (Top Unit, Top Persentase) per PC. */
 export function HeroesRanking({ d, data }: { d: Dashboard; data: HeroesData }) {
@@ -40,8 +102,11 @@ export function HeroesRanking({ d, data }: { d: Dashboard; data: HeroesData }) {
 
   return (
     <div className="flex flex-col gap-6">
+      <AreaTrainerRanking d={d} data={data} />
+
+      <h2 className="m-0 mt-2 text-2xl font-extrabold tracking-tight text-blue-dark sm:text-3xl">Top 1–30 Reno 17 <span className="text-brown">({shortDay(HEROES.start)}–{shortDay(HEROES.end)})</span></h2>
       <Panel id="heroes-rules">
-        <PanelTitle title={`Ranking 1–30 ${HEROES.name}`} right={<ExportButton target="heroes-rules" filename="reno17-heroes-aturan" />} />
+        <PanelTitle title={`Aturan ${HEROES.name}`} right={<ExportButton target="heroes-rules" filename="reno17-heroes-aturan" />} />
         <div className="flex flex-wrap items-start gap-6">
           <table className="t compact max-w-[520px] flex-[1_1_360px]">
             <thead><tr><th className="text-center">Top Unit</th><th className="text-center">Top Persentase</th><th className="num">Reward / orang</th></tr></thead>
