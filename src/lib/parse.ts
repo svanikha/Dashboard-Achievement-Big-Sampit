@@ -11,7 +11,8 @@ export type DailyRow = { day: number; area_id: string; series: string; category:
 export type PromoterUnits = { name: string; units: number; iot: number; series: Record<string, number>; store: string; stores?: Record<string, number> };
 /** promoters: promoter (Position = Promoter) per area_id yang men-scan di bulan itu, dengan unit HP-nya. */
 /** Penjualan harian satu promoter per tipe (A6c, Reno16 F, Enco Buds3, ...). */
-export type PromoterDay = { area_id: string; name: string; day: number; model: string; series: string; category: 'HP' | 'IoT'; qty: number };
+/** value = jumlah harga per unit dari file (Highest Retail Price, bila ada); priced = unit yang punya harga itu. */
+export type PromoterDay = { area_id: string; name: string; day: number; model: string; series: string; category: 'HP' | 'IoT'; qty: number; value: number; priced: number };
 /** Penjualan harian per area per tipe, semua karyawan (setelah pengecualian demo/sistem). */
 export type ModelDay = { area_id: string; day: number; model: string; category: 'HP' | 'IoT'; qty: number };
 export type MonthData = { period: string; lastDay: number; hp: number; iot: number; rows: DailyRow[]; promoters: Record<string, PromoterUnits[]>; promoterDays: PromoterDay[]; modelDays: ModelDay[] };
@@ -169,6 +170,7 @@ export function parseVerification(
             case 'Employee Name': return raw('Employee_Name');
             case 'Position': return raw('Position_Name');
             case 'Qty': return 1;
+            case 'Highest Retail Price': return raw('Highest_Retail_Price');
             case 'Marketing Name': return reportHarianModel(raw('CSC_Category_L1'), raw('CSC_Goods_Version'))
               ?? `[${String(raw('CSC_Category_L1') ?? '').trim() || '?'}] ${String(raw('CSC_Goods_Version') ?? '').trim()}`;
             default: return raw(k);
@@ -197,8 +199,10 @@ export function parseVerification(
           const mt = modelType(get('Marketing Name'));
           const dk = `${pArea}|${norm(pName)}|${dt.d}|${mt}`;
           let pd = PM.pdIdx!.get(dk);
-          if (!pd) { pd = { area_id: pArea, name: pr.name, day: dt.d, model: mt, series: pr0.name, category: pr0.category, qty: 0 }; PM.pdIdx!.set(dk, pd); PM.promoterDays.push(pd); }
+          if (!pd) { pd = { area_id: pArea, name: pr.name, day: dt.d, model: mt, series: pr0.name, category: pr0.category, qty: 0, value: 0, priced: 0 }; PM.pdIdx!.set(dk, pd); PM.promoterDays.push(pd); }
           pd.qty += pn;
+          const price = Number(String(get('Highest Retail Price') ?? '').replace(/[^\d.]/g, ''));
+          if (price > 0) { pd.value += price * pn; pd.priced += pn; }
           if (pr0.category === 'HP') pr.units += pn; else pr.iot += pn;
           pr.series[pr0.name] = (pr.series[pr0.name] || 0) + pn;
           const st = cleanStore(get('Store Name'));

@@ -9,7 +9,7 @@ import { cachedDashboard as loadDashboard, cachedPromoterDetail as loadPromoterD
 import type { PromoterModel } from '@/lib/data';
 import { estActual } from '@/lib/calc';
 import { isConfigured } from '@/lib/db';
-import { monthName, monthShort, nf, pct } from '@/lib/format';
+import { monthName, monthShort, nf, pct, fmtValue } from '@/lib/format';
 import { requireViewer } from '@/lib/viewer';
 
 export const dynamic = 'force-dynamic';
@@ -35,17 +35,23 @@ function SeriesBar({ list, total }: { list: SeriesQty[]; total: number }) {
   );
 }
 
-function ModelTable({ list, total, cat }: { list: PromoterModel[]; total: number; cat: 'HP' | 'IoT' }) {
+/** Value satu tipe: harga per unit dari file, sisa unit memakai harga daftar; null bila ada unit tanpa harga sama sekali. */
+const modelValue = (m: PromoterModel) => m.value + (m.qty > m.priced ? (m.price ? m.price * (m.qty - m.priced) : NaN) : 0);
+
+function ModelTable({ list, total, cat, showValue }: { list: PromoterModel[]; total: number; cat: 'HP' | 'IoT'; showValue: boolean }) {
+  const value = list.reduce((s, m) => s + (Number.isNaN(modelValue(m)) ? m.value : modelValue(m)), 0);
+  const rp = (n: number) => fmtValue(n, 'rupiah');
   return (
     <table className="t compact">
-      <thead><tr><th className="text-left">Tipe {cat}</th><th className="mh text-left">Seri</th><th className="num">Unit</th><th className="num">Porsi</th></tr></thead>
+      <thead><tr><th className="text-left">Tipe {cat}</th><th className="mh text-left">Seri</th><th className="num">Unit</th><th className="num">Porsi</th>{showValue && <th className="num !text-blue-dark">Value</th>}</tr></thead>
       <tbody>
-        {list.length === 0 && <tr><td colSpan={4} className="text-center text-muted">Belum ada penjualan {cat}</td></tr>}
+        {list.length === 0 && <tr><td colSpan={showValue ? 5 : 4} className="text-center text-muted">Belum ada penjualan {cat}</td></tr>}
         {list.map((m) => (
-          <tr key={m.model}><td className="font-bold">{m.model}<span className="ms block text-[11px] font-medium text-muted">{m.series}</span></td><td className="mh text-ink2">{m.series}</td><td className="num font-extrabold">{nf(m.qty)}</td><td className="num text-muted">{pctOf(m.qty, total)}%</td></tr>
+          <tr key={m.model}><td className="font-bold">{m.model}<span className="ms block text-[11px] font-medium text-muted">{m.series}</span></td><td className="mh text-ink2">{m.series}</td><td className="num font-extrabold">{nf(m.qty)}</td><td className="num text-muted">{pctOf(m.qty, total)}%</td>
+            {showValue && <td className="num whitespace-nowrap font-bold text-blue-dark">{!Number.isNaN(modelValue(m)) ? rp(modelValue(m)) : <span className="text-[11px] font-medium text-muted">belum ada harga</span>}</td>}</tr>
         ))}
       </tbody>
-      {list.length > 0 && <tfoot><tr><td>Total {cat}</td><td className="mh" /><td className="num">{nf(total)}</td><td className="num">100%</td></tr></tfoot>}
+      {list.length > 0 && <tfoot><tr><td>Total {cat}</td><td className="mh" /><td className="num">{nf(total)}</td><td className="num">100%</td>{showValue && <td className="num whitespace-nowrap">{rp(value)}</td>}</tr></tfoot>}
     </table>
   );
 }
@@ -71,6 +77,9 @@ export default async function PromoterPage({ searchParams }: { searchParams: SP 
   days.forEach((v, i) => { if (v[0] + v[1] === 0) { run++; if (run > longest) { longest = run; longestEnd = i + 1; } } else run = 0; });
   const curRun = run;
   const est = (n: number) => nf(Math.round(estActual(n, d.timeGone)));
+  const showValue = p.models.some((m) => m.price != null || m.priced > 0);
+  const value = p.models.reduce((s, m) => s + (Number.isNaN(modelValue(m)) ? m.value : modelValue(m)), 0);
+  const noPrice = p.models.filter((m) => Number.isNaN(modelValue(m))).reduce((s, m) => s + m.qty - m.priced, 0);
   const ongoing = d.timeGone < 1;
 
   const bySeries = (cat: 'HP' | 'IoT') => p.series.filter((s) => s.category === cat)
@@ -93,8 +102,9 @@ export default async function PromoterPage({ searchParams }: { searchParams: SP 
         </p>
       </section>
 
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3.5">
+      <div className={`grid grid-cols-2 gap-2.5 sm:gap-3.5 ${showValue ? 'sm:grid-cols-5' : 'sm:grid-cols-4'}`}>
         {[
+          ...(showValue ? [{ k: 'Value', v: fmtValue(value, 'rupiah'), e: ongoing ? fmtValue(Math.round(estActual(value, d.timeGone)), 'rupiah') : null, s: noPrice ? `${nf(noPrice)} unit belum punya harga` : 'HP + IoT, harga jual tertinggi (HRP)', c: 'text-blue-dark' }] : []),
           { k: 'Total HP', v: nf(hp), e: ongoing ? est(hp) : null, s: `${sellDays} hari ada jualan`, c: 'text-blue-dark' },
           { k: 'Total IoT', v: nf(iot), e: ongoing ? est(iot) : null, s: `HP + IoT ${nf(hp + iot)} unit`, c: 'text-brown' },
           { k: 'Hari nosell', v: `${nosell}`, s: `dari ${p.lastDay} hari`, c: nosell ? 'text-[#D64545]' : 'text-blue-dark' },
@@ -141,8 +151,8 @@ export default async function PromoterPage({ searchParams }: { searchParams: SP 
       <Panel id="promoter-types">
         <PanelTitle title="Detail per tipe" right={<ExportButton target="promoter-types" filename={`tipe-${p.name}-${d.period}`} />} />
         <div className="grid gap-4 sm:grid-cols-2">
-          <ModelTable list={p.models.filter((m) => m.category === 'HP')} total={hp} cat="HP" />
-          <ModelTable list={p.models.filter((m) => m.category === 'IoT')} total={iot} cat="IoT" />
+          <ModelTable list={p.models.filter((m) => m.category === 'HP')} total={hp} cat="HP" showValue={showValue} />
+          <ModelTable list={p.models.filter((m) => m.category === 'IoT')} total={iot} cat="IoT" showValue={showValue} />
         </div>
       </Panel>
 

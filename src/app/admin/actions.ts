@@ -8,6 +8,7 @@ import { parseViewerList, VIEWER_TAG } from '@/lib/viewer';
 import { q, tx } from '@/lib/db';
 import { norm } from '@/lib/parse';
 import { parseTargets } from '@/lib/heroes';
+import { parsePrices } from '@/lib/prices';
 
 export type Result = { error?: string; ok?: string };
 
@@ -72,7 +73,7 @@ export async function appendDailyRows(uploadId: string, rows: z.infer<typeof dai
   return { ok: 'ok' };
 }
 
-const promoterDay = z.object({ area_id: uuid, name: z.string().min(1).max(120), day: z.number().int().min(1).max(31), model: z.string().max(120), series: z.string().max(80), category: z.enum(['HP', 'IoT']), qty: z.number() });
+const promoterDay = z.object({ area_id: uuid, name: z.string().min(1).max(120), day: z.number().int().min(1).max(31), model: z.string().max(120), series: z.string().max(80), category: z.enum(['HP', 'IoT']), qty: z.number(), value: z.number().default(0), priced: z.number().default(0) });
 
 /** Langkah 2b: penjualan harian per promoter per tipe, sedikit demi sedikit. */
 export async function appendPromoterDays(uploadId: string, rows: z.infer<typeof promoterDay>[]): Promise<Result> {
@@ -82,9 +83,9 @@ export async function appendPromoterDays(uploadId: string, rows: z.infer<typeof 
   const up = await q<{ period: string }>(`select period from uploads where id = $1 and status = 'proses'`, [id]);
   if (!up[0]) return { error: 'Upload tidak ditemukan atau sudah selesai.' };
   await q(
-    `insert into promoter_daily (upload_id, period, area_id, name, day, model, series, category, qty)
-     select $1, $2, * from unnest($3::uuid[], $4::text[], $5::int[], $6::text[], $7::text[], $8::text[], $9::numeric[])`,
-    [id, up[0].period, list.map((r) => r.area_id), list.map((r) => r.name), list.map((r) => r.day), list.map((r) => r.model), list.map((r) => r.series), list.map((r) => r.category), list.map((r) => r.qty)]);
+    `insert into promoter_daily (upload_id, period, area_id, name, day, model, series, category, qty, value, priced)
+     select $1, $2, * from unnest($3::uuid[], $4::text[], $5::int[], $6::text[], $7::text[], $8::text[], $9::numeric[], $10::numeric[], $11::numeric[])`,
+    [id, up[0].period, list.map((r) => r.area_id), list.map((r) => r.name), list.map((r) => r.day), list.map((r) => r.model), list.map((r) => r.series), list.map((r) => r.category), list.map((r) => r.qty), list.map((r) => r.value), list.map((r) => r.priced)]);
   return { ok: 'ok' };
 }
 
@@ -401,4 +402,15 @@ export async function setHeroesTargets(text: string, kind: 'pc' | 'area' = 'pc')
   updateTag(DATA_TAG);
   if (kind === 'area') return { ok: n ? `Target ${n} area tersimpan. Ranking sales & trainer sudah diperbarui.` : 'Target area dikosongkan; kembali ke target bawaan.' };
   return { ok: n ? `Target ${n} PC tersimpan. Ranking persentase sudah diperbarui.` : 'Target dikosongkan.' };
+}
+
+/** Harga per tipe (Value PC), disimpan apa adanya; baris tanpa harga diabaikan saat dihitung. */
+export async function setModelPrices(text: string): Promise<Result> {
+  const me = await requireAdmin();
+  const raw = String(text ?? '').slice(0, 50_000);
+  const n = Object.keys(parsePrices(raw)).length;
+  await q(`insert into app_secrets (key, value) values ('model_prices', $1) on conflict (key) do update set value = excluded.value, updated_at = now()`, [raw]);
+  await audit(me, 'atur harga per tipe', `${n} tipe`);
+  updateTag(DATA_TAG);
+  return { ok: n ? `Harga ${n} tipe tersimpan. Value PC sudah diperbarui.` : 'Belum ada harga yang terisi.' };
 }
