@@ -4,6 +4,7 @@ import { q, q1 } from './db';
 import { daysInMonth, NON_TRAINER, prevPeriod, timeGone } from './calc';
 import { HEROES, parseTargets, type HeroRow, AREA_PROGRAM } from './heroes';
 import { jakartaToday } from './format';
+import { parsePrices, priceKey, valueOf, type ModelSale } from './prices';
 import type { AreaInfo, Dashboard, KpiData, Settings, TrainerInfo } from './types';
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -185,30 +186,57 @@ export async function loadMonthlyTrend(areaIds: string[]): Promise<{ period: str
   return rows.map((r) => ({ period: r.period, HP: r.hp, IoT: r.iot, lastDay: r.last_day }));
 }
 
-export type PromoterRow = { areaId: string; name: string; store: string; hp: number; iot: number; series: Record<string, number> };
-export type PromoterList = { series: SeriesInfo[]; rows: PromoterRow[] };
+/** value = rupiah dari harga per tipe (Pengaturan); noPrice = unit yang tipenya belum punya harga. */
+export type PromoterRow = { areaId: string; name: string; store: string; hp: number; iot: number; series: Record<string, number>; value: number; noPrice: number };
+export type PromoterList = { series: SeriesInfo[]; rows: PromoterRow[]; hasPrices: boolean; noPriceModels: string[] };
 
 /** Promoter (PC) di area terpilih, dengan unit HP, IoT dan per seri. Diurutkan dari HP terbanyak. */
 export async function loadPromoters(period: string, areaIds: string[]): Promise<PromoterList> {
-  const [series, raw] = await Promise.all([
+  const [series, raw, models, prices] = await Promise.all([
     loadSeries(),
     q<{ area_id: string; name: string; store: string; units: number; iot: number; series: Record<string, number> }>(
       'select area_id, name, store, units, iot, series from v_promoters where period = $1 and area_id = any($2::uuid[])', [period, areaIds]),
+    q<{ area_id: string; name: string; model: string; qty: number; value: number; priced: number }>(
+      `select area_id, upper(trim(name)) as name, model, sum(qty)::float as qty, sum(value)::float as value, sum(priced)::float as priced from v_promoter_daily
+        where period = $1 and area_id = any($2::uuid[]) group by 1, 2, 3`, [period, areaIds]).catch(() => []),
+    loadPrices(),
   ]);
   const byKey = new Map<string, PromoterRow>();
   for (const r of raw) {
     const k = `${r.area_id}|${r.name.trim().toUpperCase()}`;
-    const p = byKey.get(k) ?? { areaId: r.area_id, name: r.name.trim(), store: r.store, hp: 0, iot: 0, series: {} };
+    const p = byKey.get(k) ?? { areaId: r.area_id, name: r.name.trim(), store: r.store, hp: 0, iot: 0, series: {}, value: 0, noPrice: 0 };
     p.hp += Number(r.units); p.iot += Number(r.iot);
     for (const [s, v] of Object.entries(r.series ?? {})) p.series[s] = (p.series[s] || 0) + Number(v);
     if (!p.store) p.store = r.store;
     byKey.set(k, p);
   }
+  const perPc = new Map<string, Record<string, ModelSale>>();
+  for (const m of models) {
+    const k = `${m.area_id}|${m.name}`;
+    const x = perPc.get(k) ?? {};
+    const y = x[m.model] ?? { qty: 0, value: 0, priced: 0 };
+    y.qty += Number(m.qty); y.value! += Number(m.value); y.priced! += Number(m.priced);
+    x[m.model] = y;
+    perPc.set(k, x);
+  }
+  const missing = new Set<string>();
+  for (const [k, p] of byKey) {
+    const v = valueOf(perPc.get(k) ?? {}, prices);
+    p.value = v.value; p.noPrice = v.noPrice;
+    v.noPriceModels.forEach((m) => missing.add(m));
+  }
   const rows = [...byKey.values()].sort((a, b) => b.hp - a.hp || b.iot - a.iot || a.name.localeCompare(b.name));
-  return { series, rows };
+  return { series, rows, hasPrices: Object.keys(prices).length > 0 || rows.some((r) => r.value > 0), noPriceModels: [...missing].sort() };
 }
 
-export type PromoterModel = { model: string; series: string; category: 'HP' | 'IoT'; qty: number };
+/** Daftar harga per tipe dari Pengaturan (app_secrets 'model_prices'). */
+export async function loadPrices(): Promise<Record<string, number>> {
+  const r = await q1<{ value: string }>(`select value from app_secrets where key = 'model_prices'`).catch(() => null);
+  return parsePrices(r?.value ?? '');
+}
+
+/** value/priced = harga per unit dari file; price = harga daftar admin (dipakai untuk unit tanpa harga file). */
+export type PromoterModel = { model: string; series: string; category: 'HP' | 'IoT'; qty: number; value: number; priced: number; price: number | null };
 export type PromoterDetail = {
   name: string; period: string; prev: string; lastDay: number; prevLastDay: number;
   areaIds: string[]; store: string; series: SeriesInfo[];
@@ -224,10 +252,10 @@ export type PromoterDetail = {
 export async function loadPromoterDetail(name: string, period: string): Promise<PromoterDetail> {
   const prev = prevPeriod(period);
   const year = period.slice(0, 4);
-  const [series, rows, monthly, last, prevLast, store, poRows] = await Promise.all([
+  const [series, rows, monthly, last, prevLast, store, poRows, prices] = await Promise.all([
     loadSeries(),
-    q<{ period: string; area_id: string; day: number; model: string; series: string; category: 'HP' | 'IoT'; qty: number }>(
-      `select period, area_id, day, model, series, category, sum(qty)::float as qty from v_promoter_daily
+    q<{ period: string; area_id: string; day: number; model: string; series: string; category: 'HP' | 'IoT'; qty: number; value: number; priced: number }>(
+      `select period, area_id, day, model, series, category, sum(qty)::float as qty, sum(value)::float as value, sum(priced)::float as priced from v_promoter_daily
         where upper(name) = upper($1) and period = any($2::text[]) group by 1, 2, 3, 4, 5, 6`, [name, [period, prev]]),
     q<{ period: string; category: string; qty: number }>(
       `select period, category, sum(qty)::float as qty from v_promoter_daily
@@ -238,6 +266,7 @@ export async function loadPromoterDetail(name: string, period: string): Promise<
     q<{ kpi: string; model: string; qty: number; picked: number }>(
       `select k.name as kpi, p.model, sum(p.qty)::float as qty, sum(p.picked)::float as picked from v_po_people p join kpis k on k.id = p.kpi_id
         where upper(p.name) = upper($1) and p.period = $2 and not p.other group by k.name, k.sort, p.model order by k.sort, k.name`, [name, period]).catch(() => []),
+    loadPrices(),
   ]);
   const daily = Array.from({ length: daysInMonth(period) }, () => [0, 0] as [number, number]);
   const prevDaily = Array.from({ length: daysInMonth(prev) }, () => [0, 0] as [number, number]);
@@ -249,8 +278,8 @@ export async function loadPromoterDetail(name: string, period: string): Promise<
     if (arr[r.day - 1]) arr[r.day - 1][r.category === 'HP' ? 0 : 1] += qty;
     if (r.period !== period) continue;
     areaIds.add(r.area_id);
-    const m = byModel.get(r.model) ?? { model: r.model, series: r.series, category: r.category, qty: 0 };
-    m.qty += qty;
+    const m = byModel.get(r.model) ?? { model: r.model, series: r.series, category: r.category, qty: 0, value: 0, priced: 0, price: prices[priceKey(r.model)] ?? null };
+    m.qty += qty; m.value += Number(r.value); m.priced += Number(r.priced);
     byModel.set(r.model, m);
   }
   const order = new Map(series.map((s, i) => [s.name, (s.category === 'HP' ? 0 : 100) + i]));
