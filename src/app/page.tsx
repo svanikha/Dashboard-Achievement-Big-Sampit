@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { Badge, Chip, Empty, EstBadge, Panel, PanelTitle } from '@/components/ui';
 import { ExportButton, PrintButton } from '@/components/ExportButton';
 import { PcCoverage } from '@/components/PcCoverage';
+import { PcValueCoverage } from '@/components/PcValueCoverage';
 import { PcProductRanking } from '@/components/PcProductRanking';
 import { HeroesRanking } from '@/components/HeroesRanking';
 import { HEROES } from '@/lib/heroes';
@@ -11,7 +12,7 @@ import { HomeDaily } from '@/components/HomeDaily';
 import { PcNosell } from '@/components/PcNosell';
 import { PcContribution } from '@/components/PcContribution';
 import { PageShell, SetupNeeded, SiteHeader } from '@/components/SiteHeader';
-import { cachedDashboard as loadDashboard, cachedHeroes, cachedHomeExtras, cachedPcProduct } from '@/lib/cached';
+import { cachedDashboard as loadDashboard, cachedHeroes, cachedHomeExtras, cachedPcProduct, cachedPromoters } from '@/lib/cached';
 import { fmtDateTime, fmtValue, monthName, monthShort, nf, pct, rankColor } from '@/lib/format';
 import { kpiRanking, kpiSummary, overallRanking } from '@/lib/rankings';
 import { isConfigured } from '@/lib/db';
@@ -44,7 +45,7 @@ export default async function Home({ searchParams }: { searchParams: SP }) {
   const pcTab = sp.kpi === 'pc' && !!product;
   const heroTab = sp.kpi === 'heroes';
   const sel = sp.kpi === 'overall' || pcTab || heroTab ? null : d.kpis.find((k) => k.code === sp.kpi) ?? d.kpis.find((k) => k.code === 'so_all') ?? d.kpis[0] ?? null;
-  const [pcData, heroes, extras] = await Promise.all([pcTab ? cachedPcProduct(d.period, product, poKpi!.id) : null, heroTab ? cachedHeroes() : null, cachedHomeExtras(d.period, null)]);
+  const [pcData, heroes, extras, proms] = await Promise.all([pcTab ? cachedPcProduct(d.period, product, poKpi!.id) : null, heroTab ? cachedHeroes() : null, cachedHomeExtras(d.period, null), cachedPromoters(d.period, d.areas.map((a) => a.id))]);
   const tgPct = Math.round(d.timeGone * 100);
 
   return (
@@ -105,6 +106,10 @@ export default async function Home({ searchParams }: { searchParams: SP }) {
       {extras.soLastDay > 0 && <HomeDaily period={d.period} prev={extras.prev} lastDay={extras.soLastDay} daily={extras.daily} prevDaily={extras.prevDaily} />}
 
       <PcCoverage d={d} />
+      <PcValueCoverage period={d.period} hasValue={proms.rows.some((r) => r.value > 0)}
+        pcs={proms.rows.map((r) => ({ areaId: r.areaId, name: r.name, value: r.value, units: r.hp }))}
+        areas={d.areas.map((a) => ({ id: a.id, name: a.name, sub: `${a.salesName || '–'} · ${a.trainerName || '–'}`, areaIds: [a.id], href: `/area?periode=${d.period}&area=${a.id}` }))}
+        trainers={d.trainers.filter((t) => t.areaIds.length).map((t) => ({ id: t.id, name: t.name, sub: t.areaIds.map((x) => d.areas.find((a) => a.id === x)?.name).join(', '), areaIds: t.areaIds, href: t.nonTrainer ? undefined : `/trainer/${t.id}?periode=${d.period}` }))} />
       <PcNosell period={d.period} areas={d.areas.map((a) => ({ id: a.id, name: a.name, salesName: a.salesName }))} pc={d.pc} names={extras.nosellNames} days={extras.soLastDay} />
       <PcContribution d={d} />
 
