@@ -3,13 +3,14 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ExportButton } from '@/components/ExportButton';
 import { PcCoverage } from '@/components/PcCoverage';
+import { PcValueCoverage } from '@/components/PcValueCoverage';
 import { HomeDaily } from '@/components/HomeDaily';
 import { PcNosell } from '@/components/PcNosell';
 import { PcContribution } from '@/components/PcContribution';
 import { PageShell, SetupNeeded, SiteHeader } from '@/components/SiteHeader';
 import { Badge, EstBadge, Panel, PanelTitle } from '@/components/ui';
 import { ach, estAch, estActual } from '@/lib/calc';
-import { cachedDashboard as loadDashboard, cachedHomeExtras } from '@/lib/cached';
+import { cachedDashboard as loadDashboard, cachedHomeExtras, cachedPromoters } from '@/lib/cached';
 import { fmtValue, monthName, pct } from '@/lib/format';
 import { kpiSummary, overallRanking } from '@/lib/rankings';
 import { isConfigured } from '@/lib/db';
@@ -25,7 +26,7 @@ export default async function TrainerPage({ params, searchParams }: { params: Pr
   if (!t) notFound();
   const areas = d.areas.filter((a) => t.areaIds.includes(a.id));
   const ov = overallRanking(d).trainers.find((x) => x.id === t.id);
-  const ex = await cachedHomeExtras(d.period, t.areaIds);
+  const [ex, proms] = await Promise.all([cachedHomeExtras(d.period, t.areaIds), cachedPromoters(d.period, t.areaIds)]);
 
   return (
     <PageShell>
@@ -91,6 +92,10 @@ export default async function TrainerPage({ params, searchParams }: { params: Pr
 
       {ex.soLastDay > 0 && <HomeDaily period={d.period} prev={ex.prev} lastDay={ex.soLastDay} daily={ex.daily} prevDaily={ex.prevDaily} label={t.name} idPrefix="trainer-daily" />}
       <PcCoverage d={d} areaIds={t.areaIds} totalLabel={`Total ${t.name}`} />
+      <PcValueCoverage period={d.period} hasValue={proms.rows.some((r) => r.value > 0)} totalLabel={`Total ${t.name}`} id="trainer-pc-value"
+        pcs={proms.rows.map((r) => ({ areaId: r.areaId, name: r.name, value: r.value, units: r.hp }))}
+        areas={d.areas.filter((a) => t.areaIds.includes(a.id)).map((a) => ({ id: a.id, name: a.name, sub: `${a.salesName || '–'} · ${a.trainerName || '–'}`, areaIds: [a.id], href: `/area?periode=${d.period}&area=${a.id}` }))}
+        trainers={[]} />
       <PcNosell period={d.period} areas={d.areas.map((a) => ({ id: a.id, name: a.name, salesName: a.salesName }))} pc={d.pc} names={ex.nosellNames} days={ex.soLastDay} areaIds={t.areaIds} totalLabel={`Total ${t.name}`} id="trainer-pc-nosell" />
       <PcContribution d={d} areaIds={t.areaIds} totalLabel={`Total ${t.name}`} idPrefix="trainer-pc" />
     </PageShell>
