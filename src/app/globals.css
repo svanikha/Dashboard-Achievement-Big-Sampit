@@ -60,7 +60,14 @@
 .input:focus { outline: none; border-color: var(--color-blue); }
 }
 
+/* "Lihat semua": baris ke-N+1 dst. disembunyikan sampai dibuka */
+.clip .xr { display: none; }
+/* Catatan cara hitung (ikon ⓘ) */
+details.info > summary { list-style: none; cursor: pointer; }
+details.info > summary::-webkit-details-marker { display: none; }
+
 @media print {
+  .clip .xr { display: table-row; }
   .no-print { display: none !important; }
   body { background: #fff; }
 }

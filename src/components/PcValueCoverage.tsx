@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { ExportButton } from '@/components/ExportButton';
-import { Panel, PanelTitle } from '@/components/ui';
+import { Info, Panel, PanelTitle } from '@/components/ui';
 import { fmtValue, nf } from '@/lib/format';
 import { VALUE_TIERS, valueTier } from '@/lib/valueTiers';
 
@@ -15,6 +15,7 @@ export function PcValueCoverage({ period, pcs, areas, trainers, totalLabel = 'SA
   period: string; pcs: ValuePc[]; areas: Group[]; trainers: Group[]; totalLabel?: string; id?: string; hasValue: boolean;
 }) {
   const [pick, setPick] = useState<Pick>(null);
+  const [view, setView] = useState<'sales' | 'trainer'>('sales');
   const tiered = pcs.map((p) => ({ ...p, tier: valueTier(p.value, p.units) }));
   const inG = (g: Group) => tiered.filter((p) => g.areaIds.includes(p.areaId));
   const allIds = areas.flatMap((a) => a.areaIds);
@@ -71,6 +72,7 @@ export function PcValueCoverage({ period, pcs, areas, trainers, totalLabel = 'SA
           )}
         </table>
       </div>
+      <Info>Value = harga jual per unit (Highest Retail Price) HP + IoT bulan ini. Tier: {VALUE_TIERS.map((t) => `T${t.tier} ${t.label}`).join(' · ')}. Unit = HP yang di-scan PC. Klik angka untuk melihat nama PC-nya.</Info>
       {detail && pick?.kind === kind && (
         <div className="mt-3 rounded-2xl border-2 border-blue-soft bg-tint/50 p-3">
           <div className="mb-2 flex items-center justify-between gap-2"><b className="text-blue-dark">{detail.title} · {detail.list.length} PC</b><button onClick={() => setPick(null)} className="rounded-full border border-blue-soft bg-white px-3 py-1 text-xs font-bold text-blue-dark">Tutup</button></div>
@@ -92,9 +94,18 @@ export function PcValueCoverage({ period, pcs, areas, trainers, totalLabel = 'SA
         <Panel id={`${id}-empty`}><PanelTitle title="Coverage Value PC" /><p className="m-0 text-sm text-muted">Value PC belum ada. Upload file REPORT HARIAN (yang memuat Highest Retail Price) agar tier value terisi.</p></Panel>
       ) : (
         <>
-          {table('sales', areas, `${id}-sales`, 'Coverage Value PC · per Sales')}
-          {trainers.length > 0 && table('trainer', trainers, `${id}-trainer`, 'Coverage Value PC · per Trainer')}
-          <p className="-mt-3 mb-0 text-xs text-muted">Value = harga jual per unit (Highest Retail Price) HP + IoT bulan ini. Tier: {VALUE_TIERS.map((t) => `T${t.tier} ${t.label}`).join(' · ')}. Unit = HP yang di-scan PC. Klik angka untuk melihat nama PC-nya.</p>
+          {trainers.length > 0 && (
+            <div className="no-print -mb-2 flex flex-wrap items-center gap-2" role="tablist" aria-label="Tampilkan per">
+              <span className="text-[13px] font-bold text-brown">Coverage Value PC per</span>
+              {(['sales', 'trainer'] as const).map((v) => (
+                <button key={v} type="button" role="tab" aria-selected={view === v} onClick={() => { setView(v); setPick(null); }}
+                  className={`min-h-9 rounded-full border-2 border-blue-line px-4 text-sm font-bold ${view === v ? 'bg-blue text-white' : 'bg-white text-blue-dark hover:bg-tint'}`}>
+                  {v === 'sales' ? 'Sales' : 'Trainer'}
+                </button>
+              ))}
+            </div>
+          )}
+          {view === 'sales' || trainers.length === 0 ? table('sales', areas, `${id}-sales`, 'Coverage Value PC · per Sales') : table('trainer', trainers, `${id}-trainer`, 'Coverage Value PC · per Trainer')}
         </>
       )}
     </div>

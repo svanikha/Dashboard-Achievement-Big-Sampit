@@ -1,6 +1,8 @@
 import Link from 'next/link';
 import { ExportButton } from '@/components/ExportButton';
-import { Panel, PanelTitle } from '@/components/ui';
+import { Info, Panel, PanelTitle } from '@/components/ui';
+import { ShowAll } from '@/components/ShowAll';
+import { xr } from '@/lib/rows';
 import type { PromoterList } from '@/lib/data';
 import { estActual } from '@/lib/calc';
 import { fmtValue, nf, pct } from '@/lib/format';
@@ -23,9 +25,9 @@ export function PromoterRanking({ data, areaNames, showArea, period, timeGone }:
       {data.rows.length === 0 ? (
         <p className="m-0 text-sm text-muted">Belum ada data promoter bulan ini. Data terisi setelah file Sell Out (Verification Data / REPORT HARIAN) di-upload.</p>
       ) : (
-        <div className="max-h-[640px] overflow-auto">
+        <ShowAll total={data.rows.length} what="promoter"><div className="overflow-x-auto">
           <table className="t compact sm:min-w-[760px]">
-            <thead className="sticky top-0 z-10 bg-white"><tr>
+            <thead><tr>
               <th className="text-center">Rank</th><th className="text-left">Promoter</th>{showArea && <th className="mh text-left">Area</th>}<th className="mh text-left">Toko</th>
               {hp.map((s) => <th key={s.name} className="mh num">{short(s.name)}</th>)}<th className="num !text-blue-dark">Total HP</th><th className="mh num !text-brown">Est. HP</th>
               {iot.map((s) => <th key={s.name} className="mh num">{short(s.name)}</th>)}<th className="num !text-brown">Total IoT</th><th className="mh num !text-brown">Est. IoT</th>
@@ -33,7 +35,7 @@ export function PromoterRanking({ data, areaNames, showArea, period, timeGone }:
             </tr></thead>
             <tbody>
               {data.rows.map((r, i) => (
-                <tr key={`${r.areaId}|${r.name}`}>
+                <tr key={`${r.areaId}|${r.name}`} className={xr(i)}>
                   <td className="text-center font-extrabold text-blue-dark">{i + 1}</td>
                   <td className="font-bold"><Link href={`/promoter?nama=${encodeURIComponent(r.name)}&periode=${period}`} className="text-ink underline decoration-blue-soft decoration-2 underline-offset-2">{r.name}</Link>
                     <span className="ms block text-[11px] font-medium text-muted">{showArea ? `${areaNames[r.areaId] ?? '–'} · ` : ''}{r.store || '–'}</span>
@@ -60,10 +62,10 @@ export function PromoterRanking({ data, areaNames, showArea, period, timeGone }:
               {val && <><td className="num whitespace-nowrap">{rp(tot((r) => r.value))}</td><td className="mh num whitespace-nowrap">{rp(estV(tot((r) => r.value)))}</td></>}
             </tr></tfoot>
           </table>
-        </div>
+        </div></ShowAll>
       )}
-      <p className="mb-0 mt-3 text-xs text-muted">Promoter = karyawan dengan posisi Promoter yang men-scan di bulan ini. Toko = toko tempat paling banyak scan. Est. = perkiraan unit akhir bulan dengan laju yang sama (aktual ÷ Time Gone {pct(timeGone)}). Klik nama promoter untuk melihat detailnya. Unit DEMO dan scan sistem otomatis tidak dihitung.
-        {val ? <> Value = harga jual per unit (kolom Highest Retail Price di file REPORT HARIAN) untuk HP + IoT; unit tanpa harga di file memakai Harga per Tipe di Pengaturan. Est. Value = value ÷ Time Gone.{data.noPriceModels.length > 0 && <> * Ada unit yang tipenya belum punya harga sehingga tidak masuk value: {data.noPriceModels.join(', ')}.</>}</> : ' Value (rupiah) tampil setelah file REPORT HARIAN (yang memuat Highest Retail Price) di-upload, atau admin mengisi Harga per Tipe di Pengaturan.'}</p>
+      <Info>Promoter = karyawan dengan posisi Promoter yang men-scan di bulan ini. Toko = toko tempat paling banyak scan. Est. = perkiraan unit akhir bulan dengan laju yang sama (aktual ÷ Time Gone {pct(timeGone)}). Klik nama promoter untuk melihat detailnya. Unit DEMO dan scan sistem otomatis tidak dihitung.
+        {val ? <> Value = harga jual per unit (kolom Highest Retail Price di file REPORT HARIAN) untuk HP + IoT; unit tanpa harga di file memakai Harga per Tipe di Pengaturan. Est. Value = value ÷ Time Gone.{data.noPriceModels.length > 0 && <> * Ada unit yang tipenya belum punya harga sehingga tidak masuk value: {data.noPriceModels.join(', ')}.</>}</> : ' Value (rupiah) tampil setelah file REPORT HARIAN (yang memuat Highest Retail Price) di-upload, atau admin mengisi Harga per Tipe di Pengaturan.'}</Info>
     </Panel>
   );
 }

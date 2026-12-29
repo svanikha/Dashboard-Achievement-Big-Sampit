@@ -95,3 +95,24 @@ export function Badge({ children, tone = 'blue' }: { children: ReactNode; tone?:
 export function Empty({ children }: { children: ReactNode }) {
   return <p className="m-0 rounded-2xl border border-dashed border-line2 bg-tint px-4 py-6 text-center text-sm text-muted">{children}</p>;
 }
+
+/** Catatan cara hitung yang disembunyikan di balik ikon ⓘ (klik untuk membuka). Tidak ikut di gambar PNG. */
+export function Info({ children, label = 'Cara hitung', className = '' }: { children: ReactNode; label?: string; className?: string }) {
+  return (
+    <details className={`info no-export group mt-3 text-xs text-muted ${className}`}>
+      <summary className="inline-flex items-center gap-1.5 rounded-full border border-line2 bg-white px-2.5 py-1 font-bold text-blue-dark hover:bg-tint">
+        <span aria-hidden="true" className="inline-flex size-4 items-center justify-center rounded-full bg-blue text-[10px] font-extrabold text-white">i</span>{label}
+      </summary>
+      <div className="mt-2 rounded-xl bg-tint px-3 py-2 leading-relaxed text-ink2">{children}</div>
+    </details>
+  );
+}
+
+/** Tab halaman (pakai ?tab=). */
+export function Tabs({ items, active }: { items: { key: string; label: string; href: string }[]; active: string }) {
+  return (
+    <nav className="no-print flex flex-wrap gap-2" aria-label="Pilih bagian">
+      {items.map((t) => <Chip key={t.key} href={t.href} active={t.key === active}>{t.label}</Chip>)}
+    </nav>
+  );
+}

@@ -17,14 +17,14 @@ const gColor = (g: number | null) => (g == null ? '#5A6785' : g >= 0 ? '#2350B5'
 
 const btn = 'self-start min-h-11 rounded-full border-2 border-blue-line bg-white px-[18px] text-sm font-bold text-blue-dark cursor-pointer';
 
-export function ComparisonDetail({ c, areaNames, idPrefix = 'cmp' }: { c: Comparison; areaNames: Record<string, string>; idPrefix?: string }) {
+export function ComparisonDetail({ c, areaNames, idPrefix = 'cmp', only }: { c: Comparison; areaNames: Record<string, string>; idPrefix?: string; only?: 'HP' | 'IoT' }) {
   const [mode, setMode] = useState<'day' | 'week'>('day');
   const [showDvd, setShowDvd] = useState(false);
   const [openContrib, setOpenContrib] = useState<Record<string, boolean>>({});
   const curL = monthShort(c.cur), prevL = monthShort(c.prev);
   const range = `1–${c.n}`;
 
-  const cats = useMemo(() => (['HP', 'IoT'] as const).map((cat) => {
+  const cats = useMemo(() => (['HP', 'IoT'] as const).filter((x) => !only || x === only).map((cat) => {
     const list = c.series.filter((s) => s.category === cat);
     const sumDaily = (src: Record<string, number[]>, len: number) => {
       const out = new Array(len).fill(0);
@@ -38,7 +38,7 @@ export function ComparisonDetail({ c, areaNames, idPrefix = 'cmp' }: { c: Compar
       curN: sumTo(curArr, c.n), prevN: sumTo(prevArr, c.n), prevFull: prevArr.reduce((a, b) => a + b, 0),
       perSeries: list.map((s, i) => ({ ...s, color: PALETTE[cat][i % 4], cur: sumTo(c.curDaily[s.name] ?? [], c.n), prev: sumTo(c.prevDaily[s.name] ?? [], c.n) })),
     };
-  }), [c]);
+  }), [c, only]);
 
   const noPrev = !c.prevHasData;
   const prevNote = <p className="m-0 rounded-xl bg-brown-tint px-3 py-2 text-[13px] font-semibold text-brown">Data {prevL} belum diupload. Upload di halaman admin agar perbandingan muncul.</p>;
