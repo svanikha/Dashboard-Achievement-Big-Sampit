@@ -5,7 +5,8 @@ import { PrintButton } from '@/components/ExportButton';
 import { HomeDaily } from '@/components/HomeDaily';
 import { KpiCards, OverallTables } from '@/components/KpiRanking';
 import { PageShell, SetupNeeded, SiteHeader } from '@/components/SiteHeader';
-import { cachedDashboard as loadDashboard, cachedHomeExtras } from '@/lib/cached';
+import { cachedDashboard as loadDashboard, cachedHeroes, cachedHomeExtras } from '@/lib/cached';
+import { AREA_PROGRAM, HEROES, periodTimeGone } from '@/lib/heroes';
 import { fmtDateTime, monthName, monthShort, nf } from '@/lib/format';
 import { isPoKpi } from '@/lib/nav';
 import { isConfigured } from '@/lib/db';
@@ -40,7 +41,14 @@ export default async function Home({ searchParams }: { searchParams: SP }) {
     const k = d.kpis.find((x) => x.code === sp.kpi);
     if (k) redirect(isPoKpi(k) ? `/reno17?${p}` : `/kpi/${k.code}?${p}`);
   }
-  const extras = await cachedHomeExtras(d.period, null);
+  const [extras, heroes] = await Promise.all([cachedHomeExtras(d.period, null), cachedHeroes()]);
+  const reno = {
+    title: `Sell Out ${HEROES.name.replace(/\s*Heroes$/, '')}`,
+    sub: AREA_PROGRAM.title.replace(/^Reno17\s*/, ''),
+    qty: Object.values(heroes.areaQty).reduce((s, v) => s + v, 0),
+    target: Object.values(heroes.areaTargets).reduce((s, v) => s + v, 0),
+    timeGone: periodTimeGone(AREA_PROGRAM.start, AREA_PROGRAM.end, heroes.areaLast),
+  };
 
   return (
     <PageShell>
@@ -56,7 +64,7 @@ export default async function Home({ searchParams }: { searchParams: SP }) {
         <p className="m-0 text-lg text-ink2">Ringkasan {monthName(d.period)}. Klik kartu KPI untuk detailnya; menu PC, Sales dan Trainer punya halaman sendiri.</p>
       </section>
 
-      {d.kpis.length === 0 ? <Empty>Belum ada KPI aktif. Admin bisa menambahkannya di menu KPI.</Empty> : <KpiCards d={d} />}
+      {d.kpis.length === 0 ? <Empty>Belum ada KPI aktif. Admin bisa menambahkannya di menu KPI.</Empty> : <KpiCards d={d} reno={reno} />}
 
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="m-0 text-2xl font-extrabold tracking-tight text-blue-dark sm:text-3xl">Ranking Overall</h2>

@@ -3,7 +3,7 @@ import { ExportButton } from '@/components/ExportButton';
 import { EstBadge, Info, Panel, PanelTitle } from '@/components/ui';
 import { fmtValue, nf, pct, rankColor } from '@/lib/format';
 import { kpiRanking, kpiSummary, overallRanking } from '@/lib/rankings';
-import { kpiHref } from '@/lib/nav';
+import { isPoKpi, kpiHref } from '@/lib/nav';
 import type { Dashboard } from '@/lib/types';
 
 /** Total PC dari beberapa area. */
@@ -164,12 +164,19 @@ export function EstNote({ tg }: { tg: number }) {
 }
 
 /** Kartu achievement per KPI. Di Ringkasan tiap kartu membuka halaman detail KPI-nya. */
-export function KpiCards({ d, areaIds, link = true, active }: { d: Dashboard; areaIds?: string[]; link?: boolean; active?: string }) {
-  const tgPct = Math.round(d.timeGone * 100);
+export type RenoCard = { title: string; sub: string; qty: number; target: number; timeGone: number };
+
+/** Di Ringkasan kartu PO diganti kartu Sell Out produk (program area, mis. Reno17 23–31 Des) bila `reno` diisi. */
+export function KpiCards({ d, areaIds, link = true, active, reno }: { d: Dashboard; areaIds?: string[]; link?: boolean; active?: string; reno?: RenoCard }) {
   return (
     <div className="grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap sm:gap-4">
-      {d.kpis.map((k) => {
-        const s = kpiSummary(d, k, areaIds);
+      {d.kpis.map((k0) => {
+        const swap = reno && isPoKpi(k0);
+        const k = swap ? { ...k0, name: reno.title, unit: 'unit' as const } : k0;
+        const tgPct = Math.round((swap ? reno.timeGone : d.timeGone) * 100);
+        const s = swap
+          ? (() => { const a = reno.target ? reno.qty / reno.target : null; return { actual: reno.qty, target: reno.target, ach: a, est: a != null && reno.timeGone > 0 ? a / reno.timeGone : null }; })()
+          : kpiSummary(d, k0, areaIds);
         const on = active === k.code;
         const cls = `flex min-w-0 flex-[1_1_240px] flex-col gap-1.5 rounded-[18px] bg-white/90 px-3 py-3 sm:gap-2.5 sm:rounded-[22px] sm:px-5 sm:py-4 text-ink no-underline ${on ? 'border-[3px] border-blue-dark' : 'border-2 border-blue-soft'}`;
         const inner = (
@@ -186,12 +193,12 @@ export function KpiCards({ d, areaIds, link = true, active }: { d: Dashboard; ar
               <div className="absolute inset-y-0 left-0 rounded bg-blue" style={{ width: `${Math.min(100, (s.ach ?? 0) * 100)}%` }} />
               <div className="absolute -inset-y-1 w-0.5 bg-brown" style={{ left: `${tgPct}%` }} />
             </div>
-            <div className="text-[11px] leading-snug text-ink2 sm:text-[13px]">Aktual <b>{fmtValue(s.actual, k.unit)}</b> dari target <b>{s.target ? fmtValue(s.target, k.unit) : 'belum diisi'}</b></div>
+            <div className="text-[11px] leading-snug text-ink2 sm:text-[13px]">Aktual <b>{fmtValue(s.actual, k.unit)}</b> dari target <b>{s.target ? fmtValue(s.target, k.unit) : 'belum diisi'}</b>{swap && <> · {reno.sub}</>}</div>
             {link && <div className="mt-auto text-[11px] font-extrabold text-blue sm:text-xs">Lihat detail →</div>}
           </>
         );
         return link ? (
-          <Link key={k.id} href={kpiHref(k, d.period)} className={`${cls} transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:text-ink hover:shadow-[0_6px_18px_rgba(47,99,209,0.15)]`}>{inner}</Link>
+          <Link key={k.id} href={swap ? `/reno17?periode=${d.period}&tab=sellout` : kpiHref(k, d.period)} className={`${cls} transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:text-ink hover:shadow-[0_6px_18px_rgba(47,99,209,0.15)]`}>{inner}</Link>
         ) : <div key={k.id} className={cls}>{inner}</div>;
       })}
     </div>
