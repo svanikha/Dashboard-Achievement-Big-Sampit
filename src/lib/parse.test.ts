@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanStore, isPreorder, parsePreorder, isReportHarian, isVerificationHeaders, parseRekap, parseVerification, toDate, isSellIn, parseSellIn, modelType, compareModels, type SeriesRule } from './parse';
+import { cleanStore, isPreorder, parsePreorder, isReportHarian, isVerificationHeaders, parseRekap, parseVerification, toDate, isSellIn, parseSellIn, modelType, compareModels, skuVariant, type SeriesRule } from './parse';
 
 const areas = [{ id: 'pky1', name: 'PKY 1' }, { id: 'kas', name: 'Kasongan' }];
 const aliases = [{ text: 'PKY1', area_id: 'pky1' }];
@@ -58,6 +58,12 @@ describe('utilitas', () => {
   it('membaca berbagai format tanggal', () => {
     expect(toDate('17/12/2026')).toEqual({ y: 2026, m: 12, d: 17 });
     expect(toDate(46373)).toEqual({ y: 2026, m: 12, d: 17 });
+  });
+  it('membaca varian RAM/memori dan warna dari nama SKU', () => {
+    expect(skuVariant('OPPO Reno17 F 5G CPH3013 APAC 256GB 8GB Wonder Blue ID')).toEqual({ variant: '8/256GB', color: 'Wonder Blue' });
+    expect(skuVariant('OPPO A6c CPH2895 MEA SCE 128GB 4GB Stone Brown ID', 'Stone Brown')).toEqual({ variant: '4/128GB', color: 'Stone Brown' });
+    expect(skuVariant('OPPO Reno17 F 5G CPH3013 APAC 256GB 8GB MOONLIGHT WHITE ID')).toEqual({ variant: '8/256GB', color: 'Moonlight White' });
+    expect(skuVariant('Paper bag')).toEqual({ variant: '', color: '' });
   });
 });
 

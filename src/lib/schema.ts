@@ -1,7 +1,7 @@
 /* Skema database. Dijalankan otomatis (idempoten) saat aplikasi pertama kali tersambung ke database,
    jadi tidak ada SQL yang perlu dijalankan manual. Tambahkan perubahan baru di akhir sebagai langkah baru. */
 
-export const SCHEMA_VERSION = 9;
+export const SCHEMA_VERSION = 10;
 
 export const SCHEMA_SQL = /* sql */ `
 create extension if not exists pgcrypto;
@@ -186,6 +186,9 @@ create index if not exists promoter_daily_name_idx on promoter_daily(upper(name)
 -- v9: value rupiah dari harga per unit di file (REPORT HARIAN: Highest_Retail_Price); priced = unit yang punya harga di file.
 alter table promoter_daily add column if not exists value numeric not null default 0;
 alter table promoter_daily add column if not exists priced numeric not null default 0;
+-- v10: varian (RAM/memori, mis. 8/256GB) dan warna dari nama SKU, untuk Detail BK di halaman PC.
+alter table promoter_daily add column if not exists variant text not null default '';
+alter table promoter_daily add column if not exists color text not null default '';
 create or replace view v_promoter_daily as
   select p.* from promoter_daily p join uploads u on u.id = p.upload_id where u.status = 'aktif';
 
@@ -206,6 +209,9 @@ create index if not exists po_people_name_idx on po_people(upper(name), period);
 alter table po_people add column if not exists other boolean not null default false;
 -- v7: tanggal pickup (kolom Pickup Time); null = belum diambil.
 alter table po_people add column if not exists pickup_date date;
+-- v10: varian dan warna dari kolom Booking Model.
+alter table po_people add column if not exists variant text not null default '';
+alter table po_people add column if not exists color text not null default '';
 create or replace view v_po_people as
   select p.* from po_people p join uploads u on u.id = p.upload_id where u.status = 'aktif';
 
