@@ -7,7 +7,7 @@ import { PageShell, SetupNeeded, SiteHeader } from '@/components/SiteHeader';
 import { Badge, Info, Panel, PanelTitle } from '@/components/ui';
 import { cachedDashboard as loadDashboard, cachedHeroes, cachedPromoterDetail as loadPromoterDetail } from '@/lib/cached';
 import { fmtDay, HEROES, heroWinners } from '@/lib/heroes';
-import { compareModels } from '@/lib/parse';
+import { VariantTable } from '@/components/VariantTable';
 import type { PromoterModel } from '@/lib/data';
 import { estActual } from '@/lib/calc';
 import { isConfigured } from '@/lib/db';
@@ -67,7 +67,7 @@ export default async function PromoterPage({ searchParams }: { searchParams: SP 
   if (!name) notFound();
   await requireViewer(`/promoter?nama=${encodeURIComponent(name)}`);
   const d = await loadDashboard(sp.periode);
-  const [p, heroes] = await Promise.all([loadPromoterDetail(name, d.period), cachedHeroes()]);
+  const [p, heroes] = await Promise.all([loadPromoterDetail(name, d.period, { start: HEROES.start, end: HEROES.end }), cachedHeroes()]);
   const product = HEROES.name.replace(/\s*Heroes$/, '');
   const key = name.toUpperCase();
   const hero = heroWinners(heroes.rows).find((r) => r.name.toUpperCase() === key) ?? null;
@@ -176,11 +176,7 @@ export default async function PromoterPage({ searchParams }: { searchParams: SP 
                   <span className="text-2xl font-extrabold text-blue-dark">{nf(g.total)} PO</span>
                   <span className="text-sm font-bold text-ink2">{nf(g.picked)} sudah pickup ({pctOf(g.picked, g.total)}%) · {nf(g.total - g.picked)} belum</span>
                 </div>
-                <table className="t compact">
-                  <thead><tr><th className="text-left">Tipe</th><th className="num">PO</th><th className="num">Pickup</th><th className="num">Belum</th><th className="num">% Pickup</th></tr></thead>
-                  <tbody>{g.models.map((m) => <tr key={m.model}><td className="font-bold">{m.model}</td><td className="num font-extrabold">{nf(m.qty)}</td><td className="num">{nf(m.picked)}</td><td className="num">{nf(m.qty - m.picked)}</td><td className="num text-muted">{pctOf(m.picked, m.qty)}%</td></tr>)}</tbody>
-                  <tfoot><tr><td>Total</td><td className="num">{nf(g.total)}</td><td className="num">{nf(g.picked)}</td><td className="num">{nf(g.total - g.picked)}</td><td className="num">{pctOf(g.picked, g.total)}%</td></tr></tfoot>
-                </table>
+                <VariantTable mode="po" models={g.models} variants={p.poVariants} />
               </div>
             ))}
           </div>
@@ -198,17 +194,13 @@ export default async function PromoterPage({ searchParams }: { searchParams: SP 
                   </span>
                   {hero.reward > 0 && <span className="rounded-full bg-blue px-2.5 py-0.5 text-xs font-extrabold text-white">Rp {nf(hero.reward)}</span>}
                 </div>
-                <table className="t compact">
-                  <thead><tr><th className="text-left">Tipe</th><th className="num">Unit</th><th className="num">Porsi</th></tr></thead>
-                  <tbody>{Object.entries(hero.models).sort((x, y) => compareModels(x[0], y[0])).map(([m, q]) => <tr key={m}><td className="font-bold">{m}</td><td className="num font-extrabold">{nf(q)}</td><td className="num text-muted">{pctOf(q, hero.units)}%</td></tr>)}</tbody>
-                  <tfoot><tr><td>Total</td><td className="num">{nf(hero.units)}</td><td className="num">100%</td></tr></tfoot>
-                </table>
+                <VariantTable mode="so" models={Object.entries(hero.models).map(([model, qty]) => ({ model, qty, picked: 0 }))} variants={p.soVariants.filter((v) => v.model in hero.models)} />
                 {hero.units < HEROES.minUnits && <p className="m-0 text-xs font-semibold text-brown">Belum mencapai minimal {HEROES.minUnits} unit untuk Top 1–30.</p>}
               </>
             )}
           </div>
         </div>
-        <Info>PO yang dibatalkan tidak dihitung; pickup = PO yang sudah punya tanggal Pickup Time. Sell out = unit {product} (semua varian) yang di-scan promoter ini dalam periode {HEROES.name} {fmtDay(HEROES.start)} – {fmtDay(HEROES.end)}{heroes.lastDate ? `, data s/d ${fmtDay(heroes.lastDate)}` : ''}; unit demo dan scan sistem otomatis tidak dihitung.</Info>
+        <Info>PO yang dibatalkan tidak dihitung; pickup = PO yang sudah punya tanggal Pickup Time. Sell out = unit {product} (semua varian) yang di-scan promoter ini dalam periode {HEROES.name} {fmtDay(HEROES.start)} – {fmtDay(HEROES.end)}{heroes.lastDate ? `, data s/d ${fmtDay(heroes.lastDate)}` : ''}; unit demo dan scan sistem otomatis tidak dihitung. Varian = RAM/memori internal dari nama SKU; arahkan kursor atau klik varian untuk melihat warnanya.</Info>
       </Panel>
 
       <Panel id="promoter-monthly">

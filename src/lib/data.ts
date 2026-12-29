@@ -246,13 +246,17 @@ export type PromoterDetail = {
   monthly: { period: string; HP: number; IoT: number }[];
   /** Pre-order per KPI (mis. PO Reno17): per tipe, jumlah booking dan yang sudah diambil. */
   po: { kpi: string; models: { model: string; qty: number; picked: number }[]; total: number; picked: number }[];
+  /** Per tipe × varian × warna: PO (qty, picked) bulan ini dan sell out dalam periode produk fokus (BK). */
+  poVariants: VariantRow[];
+  soVariants: VariantRow[];
 };
+export type VariantRow = { model: string; variant: string; color: string; qty: number; picked: number };
 
 /** Semua data satu promoter: tipe yang dijual bulan ini, harian bulan ini & bulan lalu, dan Jan–Des tahun ini. */
-export async function loadPromoterDetail(name: string, period: string): Promise<PromoterDetail> {
+export async function loadPromoterDetail(name: string, period: string, bk?: { start: string; end: string }): Promise<PromoterDetail> {
   const prev = prevPeriod(period);
   const year = period.slice(0, 4);
-  const [series, rows, monthly, last, prevLast, store, poRows, prices] = await Promise.all([
+  const [series, rows, monthly, last, prevLast, store, poRows, prices, poV, soV] = await Promise.all([
     loadSeries(),
     q<{ period: string; area_id: string; day: number; model: string; series: string; category: 'HP' | 'IoT'; qty: number; value: number; priced: number }>(
       `select period, area_id, day, model, series, category, sum(qty)::float as qty, sum(value)::float as value, sum(priced)::float as priced from v_promoter_daily
@@ -267,6 +271,12 @@ export async function loadPromoterDetail(name: string, period: string): Promise<
       `select k.name as kpi, p.model, sum(p.qty)::float as qty, sum(p.picked)::float as picked from v_po_people p join kpis k on k.id = p.kpi_id
         where upper(p.name) = upper($1) and p.period = $2 and not p.other group by k.name, k.sort, p.model order by k.sort, k.name`, [name, period]).catch(() => []),
     loadPrices(),
+    q<VariantRow>(
+      `select model, variant, color, sum(qty)::float as qty, sum(picked)::float as picked from v_po_people
+        where upper(name) = upper($1) and period = $2 and not other group by 1, 2, 3`, [name, period]).catch(() => []),
+    bk ? q<VariantRow>(
+      `select model, variant, color, sum(qty)::float as qty, 0::float as picked from v_promoter_daily
+        where upper(name) = upper($1) and (period || '-' || lpad(day::text, 2, '0')) between $2 and $3 group by 1, 2, 3`, [name, bk.start, bk.end]).catch(() => []) : Promise.resolve([] as VariantRow[]),
   ]);
   const daily = Array.from({ length: daysInMonth(period) }, () => [0, 0] as [number, number]);
   const prevDaily = Array.from({ length: daysInMonth(prev) }, () => [0, 0] as [number, number]);
@@ -286,6 +296,7 @@ export async function loadPromoterDetail(name: string, period: string): Promise<
   const models = [...byModel.values()].sort((a, b) => (order.get(a.series) ?? 999) - (order.get(b.series) ?? 999) || compareModels(a.model, b.model));
   const months = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`);
   return {
+    poVariants: poV.map((r) => ({ ...r, qty: Number(r.qty), picked: Number(r.picked) })), soVariants: soV.map((r) => ({ ...r, qty: Number(r.qty), picked: 0 })),
     name, period, prev, lastDay: last.lastDay, prevLastDay: prevLast.lastDay, areaIds: [...areaIds], store: store?.store ?? '', series, models, daily, prevDaily,
     po: [...new Set(poRows.map((r) => r.kpi))].map((kpi) => {
       const ms = poRows.filter((r) => r.kpi === kpi).map((r) => ({ model: r.model, qty: Number(r.qty), picked: Number(r.picked) })).sort((a, b) => compareModels(a.model, b.model));

@@ -73,7 +73,7 @@ export async function appendDailyRows(uploadId: string, rows: z.infer<typeof dai
   return { ok: 'ok' };
 }
 
-const promoterDay = z.object({ area_id: uuid, name: z.string().min(1).max(120), day: z.number().int().min(1).max(31), model: z.string().max(120), series: z.string().max(80), category: z.enum(['HP', 'IoT']), qty: z.number(), value: z.number().default(0), priced: z.number().default(0) });
+const promoterDay = z.object({ area_id: uuid, name: z.string().min(1).max(120), day: z.number().int().min(1).max(31), model: z.string().max(120), series: z.string().max(80), category: z.enum(['HP', 'IoT']), qty: z.number(), value: z.number().default(0), priced: z.number().default(0), variant: z.string().max(40).default(''), color: z.string().max(60).default('') });
 
 /** Langkah 2b: penjualan harian per promoter per tipe, sedikit demi sedikit. */
 export async function appendPromoterDays(uploadId: string, rows: z.infer<typeof promoterDay>[]): Promise<Result> {
@@ -83,9 +83,9 @@ export async function appendPromoterDays(uploadId: string, rows: z.infer<typeof 
   const up = await q<{ period: string }>(`select period from uploads where id = $1 and status = 'proses'`, [id]);
   if (!up[0]) return { error: 'Upload tidak ditemukan atau sudah selesai.' };
   await q(
-    `insert into promoter_daily (upload_id, period, area_id, name, day, model, series, category, qty, value, priced)
-     select $1, $2, * from unnest($3::uuid[], $4::text[], $5::int[], $6::text[], $7::text[], $8::text[], $9::numeric[], $10::numeric[], $11::numeric[])`,
-    [id, up[0].period, list.map((r) => r.area_id), list.map((r) => r.name), list.map((r) => r.day), list.map((r) => r.model), list.map((r) => r.series), list.map((r) => r.category), list.map((r) => r.qty), list.map((r) => r.value), list.map((r) => r.priced)]);
+    `insert into promoter_daily (upload_id, period, area_id, name, day, model, series, category, qty, value, priced, variant, color)
+     select $1, $2, * from unnest($3::uuid[], $4::text[], $5::int[], $6::text[], $7::text[], $8::text[], $9::numeric[], $10::numeric[], $11::numeric[], $12::text[], $13::text[])`,
+    [id, up[0].period, list.map((r) => r.area_id), list.map((r) => r.name), list.map((r) => r.day), list.map((r) => r.model), list.map((r) => r.series), list.map((r) => r.category), list.map((r) => r.qty), list.map((r) => r.value), list.map((r) => r.priced), list.map((r) => r.variant), list.map((r) => r.color)]);
   return { ok: 'ok' };
 }
 
@@ -140,7 +140,7 @@ export async function abortUpload(ids: string[]): Promise<Result> {
 const rekapInput = z.object({
   period, kpiId: uuid, fileName: z.string().max(200), asOf: z.number().int().min(1).max(31), mode: z.enum(['replace', 'append']), saveTargets: z.boolean(),
   rows: z.array(z.object({ area_id: uuid, actual: z.number(), target: z.number().nullable() })).min(1).max(500),
-  people: z.array(z.object({ area_id: uuid, name: z.string().min(1).max(120), position: z.string().max(80), model: z.string().max(120), qty: z.number(), picked: z.number(), other: z.boolean().optional(), pickup_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional() })).max(20000).optional(),
+  people: z.array(z.object({ area_id: uuid, name: z.string().min(1).max(120), position: z.string().max(80), model: z.string().max(120), qty: z.number(), picked: z.number(), other: z.boolean().optional(), pickup_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(), variant: z.string().max(40).optional(), color: z.string().max(60).optional() })).max(20000).optional(),
 });
 
 export async function saveRekap(input: z.infer<typeof rekapInput>): Promise<Result> {
@@ -160,9 +160,9 @@ export async function saveRekap(input: z.infer<typeof rekapInput>): Promise<Resu
       for (let i = 0; i < ppl.length; i += 2000) {
         const ch = ppl.slice(i, i + 2000);
         await c.query(
-          `insert into po_people (upload_id, period, kpi_id, area_id, name, position, model, qty, picked, other, pickup_date)
-           select $1, $2, $3, * from unnest($4::uuid[], $5::text[], $6::text[], $7::text[], $8::numeric[], $9::numeric[], $10::boolean[], $11::date[])`,
-          [upId, v.period, v.kpiId, ch.map((x) => x.area_id), ch.map((x) => x.name), ch.map((x) => x.position), ch.map((x) => x.model), ch.map((x) => x.qty), ch.map((x) => x.picked), ch.map((x) => !!x.other), ch.map((x) => x.pickup_date ?? null)]);
+          `insert into po_people (upload_id, period, kpi_id, area_id, name, position, model, qty, picked, other, pickup_date, variant, color)
+           select $1, $2, $3, * from unnest($4::uuid[], $5::text[], $6::text[], $7::text[], $8::numeric[], $9::numeric[], $10::boolean[], $11::date[], $12::text[], $13::text[])`,
+          [upId, v.period, v.kpiId, ch.map((x) => x.area_id), ch.map((x) => x.name), ch.map((x) => x.position), ch.map((x) => x.model), ch.map((x) => x.qty), ch.map((x) => x.picked), ch.map((x) => !!x.other), ch.map((x) => x.pickup_date ?? null), ch.map((x) => x.variant ?? ''), ch.map((x) => x.color ?? '')]);
       }
       for (const [areaId, a] of agg) {
         await c.query(

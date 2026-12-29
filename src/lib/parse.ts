@@ -12,7 +12,7 @@ export type PromoterUnits = { name: string; units: number; iot: number; series: 
 /** promoters: promoter (Position = Promoter) per area_id yang men-scan di bulan itu, dengan unit HP-nya. */
 /** Penjualan harian satu promoter per tipe (A6c, Reno16 F, Enco Buds3, ...). */
 /** value = jumlah harga per unit dari file (Highest Retail Price, bila ada); priced = unit yang punya harga itu. */
-export type PromoterDay = { area_id: string; name: string; day: number; model: string; series: string; category: 'HP' | 'IoT'; qty: number; value: number; priced: number };
+export type PromoterDay = { area_id: string; name: string; day: number; model: string; series: string; category: 'HP' | 'IoT'; qty: number; value: number; priced: number; variant: string; color: string };
 /** Penjualan harian per area per tipe, semua karyawan (setelah pengecualian demo/sistem). */
 export type ModelDay = { area_id: string; day: number; model: string; category: 'HP' | 'IoT'; qty: number };
 export type MonthData = { period: string; lastDay: number; hp: number; iot: number; rows: DailyRow[]; promoters: Record<string, PromoterUnits[]>; promoterDays: PromoterDay[]; modelDays: ModelDay[] };
@@ -31,6 +31,19 @@ export function compareModels(a: string, b: string): number {
 }
 
 /** Nama tipe tanpa OPPO, RAM/ROM, 5G, DEMO dan kode: "RENO16 F 5G 8+256" → "Reno16 F", "OPPO ENCO BUDS3 PRO" → "Enco Buds3 Pro". */
+/**
+ * Varian (RAM/memori internal) dan warna dari nama SKU lengkap,
+ * mis. "OPPO Reno17 F 5G CPH3013 APAC 256GB 8GB Wonder Blue ID" → { variant: "8/256GB", color: "Wonder Blue" }.
+ */
+export function skuVariant(raw: unknown, colorCol?: unknown): { variant: string; color: string } {
+  const s = String(raw ?? '').replace(/\u00a0/g, ' ').replace(/\(DEMO\)/gi, '').trim();
+  const m = s.match(/(\d+)\s*(GB|TB)\s+(\d+)\s*GB\b\s*(.*)$/i);
+  const titled = (c: string) => c.replace(/\s+/g, ' ').trim().replace(/\s+ID$/i, '').split(' ').filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1).toLowerCase()).join(' ');
+  const col = String(colorCol ?? '').trim();
+  if (!m) return { variant: '', color: col ? titled(col) : '' };
+  return { variant: `${m[3]}/${m[1]}${m[2].toUpperCase()}`, color: col ? titled(col) : titled(m[4]) };
+}
+
 export function modelType(raw: unknown): string {
   let s = String(raw ?? '').replace(/\u00a0/g, ' ').trim();
   s = s.replace(/^OPPO\s+/i, '').replace(/\(DEMO\)/gi, '').replace(/\b\d+\s*\+\s*\d+\s*(GB|TB|T)?\b/gi, '')
@@ -171,6 +184,7 @@ export function parseVerification(
             case 'Position': return raw('Position_Name');
             case 'Qty': return 1;
             case 'Highest Retail Price': return raw('Highest_Retail_Price');
+            case 'SKU Name': return raw('SKU_Short_Name');
             case 'Marketing Name': return reportHarianModel(raw('CSC_Category_L1'), raw('CSC_Goods_Version'))
               ?? `[${String(raw('CSC_Category_L1') ?? '').trim() || '?'}] ${String(raw('CSC_Goods_Version') ?? '').trim()}`;
             default: return raw(k);
@@ -197,9 +211,10 @@ export function parseVerification(
         const pr0 = classify(get('Marketing Name'));
         if (pr0) {
           const mt = modelType(get('Marketing Name'));
-          const dk = `${pArea}|${norm(pName)}|${dt.d}|${mt}`;
+          const sv = skuVariant(get('SKU Name'), rh ? raw('Color') : undefined);
+          const dk = `${pArea}|${norm(pName)}|${dt.d}|${mt}|${sv.variant}|${sv.color}`;
           let pd = PM.pdIdx!.get(dk);
-          if (!pd) { pd = { area_id: pArea, name: pr.name, day: dt.d, model: mt, series: pr0.name, category: pr0.category, qty: 0, value: 0, priced: 0 }; PM.pdIdx!.set(dk, pd); PM.promoterDays.push(pd); }
+          if (!pd) { pd = { area_id: pArea, name: pr.name, day: dt.d, model: mt, series: pr0.name, category: pr0.category, qty: 0, value: 0, priced: 0, variant: sv.variant, color: sv.color }; PM.pdIdx!.set(dk, pd); PM.promoterDays.push(pd); }
           pd.qty += pn;
           const price = Number(String(get('Highest Retail Price') ?? '').replace(/[^\d.]/g, ''));
           if (price > 0) { pd.value += price * pn; pd.priced += pn; }
@@ -312,7 +327,7 @@ const keyOf = (s: unknown) => String(s ?? '').toUpperCase().replace(/[^A-Z0-9]/g
 export const preorderKey = (kpiName: string) => keyOf(kpiName.replace(/^\s*(PO|PRE ?ORDER)\b/i, ''));
 
 /** Booking per karyawan per tipe (Booking SPU Name), untuk Detail PO di halaman promoter. picked = sudah diambil. */
-export type PreorderPerson = { area_id: string; name: string; position: string; model: string; qty: number; picked: number; other?: boolean; pickup_date?: string | null };
+export type PreorderPerson = { area_id: string; name: string; position: string; model: string; qty: number; picked: number; other?: boolean; pickup_date?: string | null; variant?: string; color?: string };
 export type PreorderResult = RekapResult & { period: string; lastDay: number; counted: number; picked: number; cancelled: number; otherActivities: Record<string, number>; otherItems: Record<string, number>; otherMonths: number; people: PreorderPerson[] };
 
 /** Satu baris = satu booking. Dihitung: aktivitas yang cocok dengan nama KPI, barang = HP produk itu (mis. Reno17 / Reno17 F),
@@ -362,8 +377,9 @@ export function parsePreorder(rows: Record<string, unknown>[], opts: { areas: Ar
     }
     const name = String(g('Employee Name') ?? '').replace(/\s+/g, ' ').trim();
     if (area_id && name) {
-      const pk = `${other ? 'o' : 'k'}|${area_id}|${name.toUpperCase()}|${model}|${pickupDate ?? ''}`;
-      const pp = people.get(pk) ?? { area_id, name, position: String(g('Employee Position') ?? '').trim(), model, qty: 0, picked: 0, ...(other ? { other: true } : {}), ...(pickupDate ? { pickup_date: pickupDate } : {}) };
+      const sv = skuVariant(g('Booking Model'));
+      const pk = `${other ? 'o' : 'k'}|${area_id}|${name.toUpperCase()}|${model}|${pickupDate ?? ''}|${sv.variant}|${sv.color}`;
+      const pp = people.get(pk) ?? { area_id, name, position: String(g('Employee Position') ?? '').trim(), model, qty: 0, picked: 0, ...(other ? { other: true } : {}), ...(pickupDate ? { pickup_date: pickupDate } : {}), ...(sv.variant || sv.color ? { variant: sv.variant, color: sv.color } : {}) };
       pp.qty += qty;
       if (isPicked) pp.picked += qty;
       people.set(pk, pp);
