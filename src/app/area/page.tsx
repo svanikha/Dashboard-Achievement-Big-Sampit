@@ -3,10 +3,12 @@ import { AreaPicker, resolvePick } from '@/components/AreaPicker';
 import { ComparisonDetail } from '@/components/ComparisonDetail';
 import { PrintButton } from '@/components/ExportButton';
 import { PromoterRanking } from '@/components/PromoterRanking';
+import { PcCoverage } from '@/components/PcCoverage';
+import { PcNosell } from '@/components/PcNosell';
 import { PageShell, SetupNeeded, SiteHeader } from '@/components/SiteHeader';
 import { Badge, EstBadge } from '@/components/ui';
 import { dvdN, prevPeriod } from '@/lib/calc';
-import { cachedComparison as loadComparison, cachedDashboard as loadDashboard, cachedPromoters as loadPromoters } from '@/lib/cached';
+import { cachedComparison as loadComparison, cachedDashboard as loadDashboard, cachedPromoters as loadPromoters, cachedHomeExtras } from '@/lib/cached';
 import { fmtValue, monthName, monthShort, pct } from '@/lib/format';
 import { kpiSummary } from '@/lib/rankings';
 import { isConfigured } from '@/lib/db';
@@ -23,7 +25,7 @@ export default async function AreaPage({ searchParams }: { searchParams: SP }) {
   const pick = resolvePick(d.areas, d.trainers, sp.trainer, sp.area);
   const prev = prevPeriod(d.period);
   const n = dvdN(d.lastDay, prev);
-  const [cmp, promoters] = await Promise.all([loadComparison(d.period, prev, pick.areaIds, n), loadPromoters(d.period, pick.areaIds)]);
+  const [cmp, promoters, extras] = await Promise.all([loadComparison(d.period, prev, pick.areaIds, n), loadPromoters(d.period, pick.areaIds), cachedHomeExtras(d.period, pick.areaIds)]);
   const href = (q: { trainer?: string; area?: string }) => {
     const p = new URLSearchParams({ periode: d.period });
     if (q.trainer) p.set('trainer', q.trainer);
@@ -37,7 +39,7 @@ export default async function AreaPage({ searchParams }: { searchParams: SP }) {
 
   return (
     <PageShell>
-      <SiteHeader period={d.period} periods={d.periods} links={[{ href: `/?periode=${d.period}`, label: '← Beranda' }, { href: `/bulanan`, label: 'Perbandingan Bulanan' }]} />
+      <SiteHeader period={d.period} periods={d.periods} nav={{ active: 'sales', kpis: d.kpis }} />
       <section className="flex flex-col gap-3">
         <div className="flex flex-wrap gap-2.5">
           <Badge>{monthName(d.period)} · Time Gone {pct(d.timeGone)}</Badge>
@@ -63,6 +65,9 @@ export default async function AreaPage({ searchParams }: { searchParams: SP }) {
       </div>
 
       <ComparisonDetail c={cmp} areaNames={areaNames} idPrefix="area" />
+      <h2 className="m-0 text-2xl font-extrabold tracking-tight text-blue-dark sm:text-3xl">PC {pick.title}</h2>
+      <PcCoverage d={d} areaIds={pick.areaIds} totalLabel={`Total ${pick.title}`} id="area-pc-coverage" />
+      <PcNosell period={d.period} areas={d.areas.map((a) => ({ id: a.id, name: a.name, salesName: a.salesName }))} pc={d.pc} names={extras.nosellNames} days={extras.soLastDay} areaIds={pick.areaIds} totalLabel={`Total ${pick.title}`} id="area-pc-nosell" />
       <PromoterRanking data={promoters} areaNames={areaNames} showArea={pick.areaIds.length > 1} period={d.period} timeGone={d.timeGone} />
       <div className="no-print flex justify-end"><PrintButton /></div>
     </PageShell>

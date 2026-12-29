@@ -1,6 +1,8 @@
 import Link from 'next/link';
 import { ExportButton } from '@/components/ExportButton';
-import { Panel, PanelTitle } from '@/components/ui';
+import { Info, Panel, PanelTitle } from '@/components/ui';
+import { ShowAll } from '@/components/ShowAll';
+import { xr } from '@/lib/rows';
 import type { HeroesData } from '@/lib/data';
 import { AREA_PROGRAM, fmtDay, HEROES, heroWinners, periodTimeGone, type HeroResult } from '@/lib/heroes';
 import { compareModels } from '@/lib/parse';
@@ -26,7 +28,10 @@ function AreaTrainerRanking({ d, data }: { d: Dashboard; data: HeroesData }) {
     tr, t: tr.areaIds.reduce((s, id) => s + (data.areaTargets[id] ?? 0), 0), q: tr.areaIds.reduce((s, id) => s + (data.areaQty[id] ?? 0), 0),
   })).filter((x) => x.tr.areaIds.length > 0).sort((x, y) => (ach(y.q, y.t) ?? -1) - (ach(x.q, x.t) ?? -1) || y.q - x.q);
   const head = (id: string, title: string) => (
-    <PanelTitle title={title} right={<span className="flex items-center gap-3"><span className="text-sm font-semibold text-brown">Time Gone {pct(tg)}</span><ExportButton target={id} filename={`reno17-${id}`} /></span>} />
+    <>
+      <PanelTitle title={title} right={<span className="flex items-center gap-3"><span className="text-sm font-semibold text-brown">Time Gone {pct(tg)}</span><ExportButton target={id} filename={`reno17-${id}`} /></span>} />
+      <p className="-mt-2 mb-3 text-sm font-bold text-brown">{AREA_PROGRAM.title}{data.areaLast ? ` · data s/d ${fmtDay(data.areaLast)}` : ''}</p>
+    </>
   );
   const achCell = (q: number, t: number) => { const r = ach(q, t); return <td className={`num text-lg font-extrabold ${achTone(r)}`}>{pct(r)}</td>; };
   return (
@@ -66,13 +71,14 @@ function AreaTrainerRanking({ d, data }: { d: Dashboard; data: HeroesData }) {
           </table>
         </Panel>
       </div>
-      <p className="-mt-3 mb-0 text-xs text-muted">Periode {fmtDay(AREA_PROGRAM.start)} – {fmtDay(AREA_PROGRAM.end)}{data.areaLast ? `, data s/d ${fmtDay(data.areaLast)}` : ''}. Qty = unit Reno17 (semua varian) yang terjual di area itu oleh semua karyawan, tanpa unit demo dan scan sistem otomatis. Ach % = Qty ÷ Target. Target trainer = jumlah target area yang dipegang. Target area bisa diubah admin di Pengaturan.</p>
+      <Info className="-mt-3">Periode {fmtDay(AREA_PROGRAM.start)} – {fmtDay(AREA_PROGRAM.end)}{data.areaLast ? `, data s/d ${fmtDay(data.areaLast)}` : ''}. Qty = unit Reno17 (semua varian) yang terjual di area itu oleh semua karyawan, tanpa unit demo dan scan sistem otomatis. Ach % = Qty ÷ Target. Target trainer = jumlah target area yang dipegang. Target area bisa diubah admin di Pengaturan.</Info>
     </>
   );
 }
 
 /** Bagian Sell Out Reno17: aturan Reno17 Heroes dan dua ranking (Top Unit, Top Persentase) per PC. */
-export function HeroesRanking({ d, data }: { d: Dashboard; data: HeroesData }) {
+export function HeroesRanking({ d, data, part }: { d: Dashboard; data: HeroesData; part: 'sellout' | 'top' }) {
+  if (part === 'sellout') return <div className="flex flex-col gap-6"><AreaTrainerRanking d={d} data={data} /></div>;
   const res = heroWinners(data.rows);
   const area = new Map(d.areas.map((a) => [a.id, a]));
   const winners = res.filter((r) => r.track);
@@ -82,7 +88,7 @@ export function HeroesRanking({ d, data }: { d: Dashboard; data: HeroesData }) {
   const unitList = [...res].sort((a, b) => b.units - a.units || a.name.localeCompare(b.name, 'id'));
   // Urut: kandidat jalur persentase menurut rank, lalu pemenang jalur unit, lalu yang belum memenuhi minimal unit.
   const grp = (r: HeroResult) => (r.pctRank != null ? 0 : r.track === 'unit' ? 1 : 2);
-  const pctList = res.filter((r) => r.pct != null).sort((a, b) => grp(a) - grp(b) || (a.pctRank ?? 0) - (b.pctRank ?? 0) || b.pct! - a.pct! || b.units - a.units);
+  const pctList = res.filter((r) => r.pct != null && r.track !== 'unit').sort((a, b) => grp(a) - grp(b) || (a.pctRank ?? 0) - (b.pctRank ?? 0) || b.pct! - a.pct! || b.units - a.units);
   const types = (r: HeroResult) => Object.entries(r.models).sort((a, b) => compareModels(a[0], b[0])).map(([m, q]) => `${m} ${nf(q)}`).join(' · ');
   const who = (r: HeroResult) => {
     const a = area.get(r.areaId);
@@ -102,9 +108,7 @@ export function HeroesRanking({ d, data }: { d: Dashboard; data: HeroesData }) {
 
   return (
     <div className="flex flex-col gap-6">
-      <AreaTrainerRanking d={d} data={data} />
-
-      <h2 className="m-0 mt-2 text-2xl font-extrabold tracking-tight text-blue-dark sm:text-3xl">Top 1–30 Reno 17 <span className="text-brown">({shortDay(HEROES.start)}–{shortDay(HEROES.end)})</span></h2>
+      <h2 className="m-0 text-2xl font-extrabold tracking-tight text-blue-dark sm:text-3xl">Top 1–30 Reno 17 <span className="text-brown">({shortDay(HEROES.start)}–{shortDay(HEROES.end)})</span></h2>
       <Panel id="heroes-rules">
         <PanelTitle title={`Aturan ${HEROES.name}`} right={<ExportButton target="heroes-rules" filename="reno17-heroes-aturan" />} />
         <div className="flex flex-wrap items-start gap-6">
@@ -122,7 +126,7 @@ export function HeroesRanking({ d, data }: { d: Dashboard; data: HeroesData }) {
             <div><b className="text-blue-dark">Saat ini:</b> {nf(totalUnits)} unit oleh {res.length} PC · {winners.length} PC masuk hadiah · {rp(payout)} dari maks {rp(maxPayout)}</div>
           </div>
         </div>
-        <p className="mb-0 mt-3 text-xs text-muted">Jalur Top Unit diisi lebih dulu (unit terbanyak). Jalur Top Persentase (unit ÷ target PC) diranking di antara PC yang belum menang di jalur unit, jadi satu PC hanya menerima satu hadiah; pemenang Top Unit tampil di bawah tabel persentase. Target PC diisi admin di Pengaturan.</p>
+        <Info>Jalur Top Unit diisi lebih dulu (unit terbanyak). Jalur Top Persentase (unit ÷ target PC) diranking di antara PC yang belum menang di jalur unit, jadi satu PC hanya menerima satu hadiah; pemenang Top Unit tidak tampil di tabel Top Persentase dan tempatnya diisi PC berikutnya. Target PC diisi admin di Pengaturan.</Info>
       </Panel>
 
       {!started ? (
@@ -131,11 +135,12 @@ export function HeroesRanking({ d, data }: { d: Dashboard; data: HeroesData }) {
         <div className="flex flex-wrap items-start gap-6">
           <Panel id="heroes-unit" className="flex-[1_1_560px]">
             <PanelTitle title="Top Unit" right={<span className="flex items-center gap-3"><span className="text-sm font-semibold text-brown">Unit Reno17 terbanyak</span><ExportButton target="heroes-unit" filename="reno17-heroes-top-unit" /></span>} />
-            <div className="max-h-[760px] overflow-auto">
+            <p className="-mt-2 mb-3 text-sm font-bold text-brown">Top 1–30 Reno 17 ({shortDay(HEROES.start)}–{shortDay(HEROES.end)}){data.lastDate ? ` · data s/d ${fmtDay(data.lastDate)}` : ''}</p>
+            <ShowAll total={unitList.length} limit={30} what="PC">
               <table className="t compact">
-                <thead className="sticky top-0 z-10 bg-white"><tr><th className="text-center">Rank</th><th className="text-left">PC</th><th className="num !text-blue-dark">Unit</th><th className="text-center">Reward</th></tr></thead>
-                <tbody>{unitList.map((r) => (
-                  <tr key={`${r.areaId}|${r.name}`} className={r.track === 'unit' ? 'bg-tint/60' : r.units < HEROES.minUnits ? 'opacity-60' : ''}>
+                <thead><tr><th className="text-center">Rank</th><th className="text-left">PC</th><th className="num !text-blue-dark">Unit</th><th className="text-center">Reward</th></tr></thead>
+                <tbody>{unitList.map((r, i) => (
+                  <tr key={`${r.areaId}|${r.name}`} className={`${xr(i, 30)} ` + (r.track === 'unit' ? 'bg-tint/60' : r.units < HEROES.minUnits ? 'opacity-60' : '')}>
                     <td className="text-center font-extrabold text-blue-dark">{r.unitRank ?? '–'}</td>
                     <td className="font-bold">{who(r)}</td>
                     <td className="num text-lg font-extrabold text-blue-dark">{nf(r.units)}</td>
@@ -143,18 +148,19 @@ export function HeroesRanking({ d, data }: { d: Dashboard; data: HeroesData }) {
                   </tr>
                 ))}</tbody>
               </table>
-            </div>
+            </ShowAll>
           </Panel>
           <Panel id="heroes-pct" className="flex-[1_1_560px]">
             <PanelTitle title="Top Persentase" right={<span className="flex items-center gap-3"><span className="text-sm font-semibold text-brown">Pencapaian target tertinggi</span><ExportButton target="heroes-pct" filename="reno17-heroes-top-persen" /></span>} />
+            <p className="-mt-2 mb-3 text-sm font-bold text-brown">Top 1–30 Reno 17 ({shortDay(HEROES.start)}–{shortDay(HEROES.end)}){data.lastDate ? ` · data s/d ${fmtDay(data.lastDate)}` : ''}</p>
             {pctList.length === 0 ? (
               <p className="m-0 text-sm text-muted">{data.hasTargets ? 'Belum ada PC dengan target yang berjualan Reno17 dalam periode ini.' : 'Target per PC belum diisi. Admin bisa mengisinya di Admin → Pengaturan → Target PC · Reno17 Heroes.'}</p>
             ) : (
-              <div className="max-h-[760px] overflow-auto">
+              <ShowAll total={pctList.length} limit={30} what="PC">
                 <table className="t compact">
-                  <thead className="sticky top-0 z-10 bg-white"><tr><th className="text-center">Rank</th><th className="text-left">PC</th><th className="mh num">Unit</th><th className="mh num">Target</th><th className="num !text-blue-dark">Ach</th><th className="text-center">Reward</th></tr></thead>
-                  <tbody>{pctList.map((r) => (
-                    <tr key={`${r.areaId}|${r.name}`} className={r.track === 'pct' ? 'bg-tint/60' : r.units < HEROES.minUnits ? 'opacity-60' : ''}>
+                  <thead><tr><th className="text-center">Rank</th><th className="text-left">PC</th><th className="mh num">Unit</th><th className="mh num">Target</th><th className="num !text-blue-dark">Ach</th><th className="text-center">Reward</th></tr></thead>
+                  <tbody>{pctList.map((r, i) => (
+                    <tr key={`${r.areaId}|${r.name}`} className={`${xr(i, 30)} ` + (r.track === 'pct' ? 'bg-tint/60' : r.units < HEROES.minUnits ? 'opacity-60' : '')}>
                       <td className="text-center font-extrabold text-blue-dark">{r.pctRank ?? '–'}</td>
                       <td className="font-bold">{who(r)}<span className="ms block text-[11px] font-medium text-ink2">{nf(r.units)} / {nf(r.target ?? 0)} unit</span></td>
                       <td className="mh num">{nf(r.units)}</td>
@@ -164,7 +170,7 @@ export function HeroesRanking({ d, data }: { d: Dashboard; data: HeroesData }) {
                     </tr>
                   ))}</tbody>
                 </table>
-              </div>
+              </ShowAll>
             )}
           </Panel>
         </div>

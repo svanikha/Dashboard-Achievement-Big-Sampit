@@ -6,7 +6,7 @@ import { TrendChart } from '@/components/TrendChart';
 import { Badge, Chip, Empty, Panel, PanelTitle } from '@/components/ui';
 import { daysInMonth, prevPeriod } from '@/lib/calc';
 import { isValidPeriod } from '@/lib/data';
-import { cachedAreas as loadAreas, cachedComparison as loadComparison, cachedMonthlyTrend as loadMonthlyTrend } from '@/lib/cached';
+import { cachedAreas as loadAreas, cachedComparison as loadComparison, cachedMonthlyTrend as loadMonthlyTrend, cachedKpiNav } from '@/lib/cached';
 import { jakartaToday, monthName, monthShort, monthShortYear } from '@/lib/format';
 import { isConfigured } from '@/lib/db';
 
@@ -42,7 +42,7 @@ export default async function BulananPage({ searchParams }: { searchParams: SP }
 
   return (
     <PageShell>
-      <SiteHeader links={[{ href: '/', label: '← Beranda' }, { href: `/area`, label: 'Detail Area' }]} />
+      <SiteHeader nav={{ active: 'bulanan', kpis: await cachedKpiNav() }} />
       <section className="flex flex-col gap-3">
         <div className="flex flex-wrap gap-2.5">
           <Badge>Bulan dipilih: {monthName(a)}</Badge>

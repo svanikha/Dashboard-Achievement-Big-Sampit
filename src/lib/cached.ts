@@ -1,5 +1,6 @@
 import 'server-only';
 import { unstable_cache } from 'next/cache';
+import { q } from './db';
 import { loadAreas, loadComparison, loadDashboard, loadMonthlyTrend, loadHeroes, loadHomeExtras, loadPcProduct, loadPromoterDetail, loadPromoters } from './data';
 
 /**
@@ -19,3 +20,4 @@ export const cachedPromoterDetail = unstable_cache(loadPromoterDetail, ['promote
 export const cachedPcProduct = unstable_cache(loadPcProduct, ['pc-product'], opts);
 export const cachedHomeExtras = unstable_cache(loadHomeExtras, ['home-extras'], opts);
 export const cachedHeroes = unstable_cache(loadHeroes, ['heroes'], opts);
+export const cachedKpiNav = unstable_cache(() => q<{ code: string; name: string; source: string }>('select code, name, source from kpis where active order by sort, name'), ['kpi-nav'], opts);

@@ -1,11 +1,16 @@
 import { ViewerChip } from './ViewerChip';
 import { Suspense, type ReactNode } from 'react';
+import Link from 'next/link';
 import { Brand, PillLink } from './ui';
 import { PeriodSelect } from './PeriodSelect';
+import { LinkPending } from './LinkPending';
+import { navItems, type NavKpi } from '@/lib/nav';
 
-export function SiteHeader({ period, periods, links = [], extra }: { period?: string; periods?: string[]; links?: { href: string; label: string }[]; extra?: ReactNode }) {
+/** Kepala halaman: logo, pilihan periode, akun, lalu menu utama (Ringkasan · All Type · IoT · Sell In · Reno17 · PC · Sales · Trainer · Bulanan). */
+export function SiteHeader({ period, periods, links = [], extra, nav }: { period?: string; periods?: string[]; links?: { href: string; label: string }[]; extra?: ReactNode; nav?: { active: string; kpis: NavKpi[] } }) {
   return (
-    <header className="no-print flex flex-wrap items-center justify-between gap-4">
+    <div className="no-print flex flex-col gap-4">
+    <header className="flex flex-wrap items-center justify-between gap-4">
       <Brand />
       <div className="flex flex-wrap items-center gap-2.5">
         {period && periods && (
@@ -19,6 +24,24 @@ export function SiteHeader({ period, periods, links = [], extra }: { period?: st
         <PillLink href="/admin" solid>ADMIN</PillLink>
       </div>
     </header>
+    {nav && <MainNav active={nav.active} kpis={nav.kpis} period={period} />}
+    </div>
+  );
+}
+
+function MainNav({ active, kpis, period }: { active: string; kpis: NavKpi[]; period?: string }) {
+  return (
+    <nav aria-label="Menu utama" className="flex flex-wrap gap-1.5 rounded-[20px] border-2 border-blue-soft bg-white/80 p-1.5 sm:gap-2 sm:rounded-full">
+      {navItems(kpis, period).map((it) => {
+        const on = it.key === active;
+        return (
+          <Link key={it.key} href={it.href} aria-current={on ? 'page' : undefined}
+            className={`inline-flex min-h-9 items-center rounded-full px-3 text-[13px] font-extrabold no-underline transition-colors sm:min-h-10 sm:px-4 sm:text-sm ${on ? 'bg-blue text-white hover:text-white' : 'text-blue-dark hover:bg-tint'}`}>
+            {it.label}<LinkPending />
+          </Link>
+        );
+      })}
+    </nav>
   );
 }
 

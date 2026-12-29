@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { ExportButton } from '@/components/ExportButton';
-import { Panel, PanelTitle } from '@/components/ui';
+import { Info, Panel, PanelTitle } from '@/components/ui';
 import { monthShort, nf } from '@/lib/format';
 
 type AreaRef = { id: string; name: string; salesName: string };
@@ -112,7 +112,7 @@ export function PcNosell({ period, areas: allAreas, pc, names, days, areaIds, to
           )}
         </>
       )}
-      <p className="mb-0 mt-3 text-xs text-muted">Klik angka per tanggal untuk melihat nama PC yang nosell hari itu, atau klik Total nosell untuk daftar PC dan jumlah hari nosell-nya. % nosell = total nosell ÷ (PC × {days} hari). Di HP, kolom per tanggal disembunyikan; pakai Total nosell.</p>
+      <Info>Klik angka per tanggal untuk melihat nama PC yang nosell hari itu, atau klik Total nosell untuk daftar PC dan jumlah hari nosell-nya. % nosell = total nosell ÷ (PC × {days} hari). Di HP, kolom per tanggal disembunyikan; pakai Total nosell.</Info>
     </Panel>
   );
 }

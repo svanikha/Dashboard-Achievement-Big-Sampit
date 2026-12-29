@@ -88,7 +88,7 @@ export default async function PromoterPage({ searchParams }: { searchParams: SP 
   const all = [...hpS, ...iotS].filter((s) => s.qty > 0);
   return (
     <PageShell>
-      <SiteHeader period={d.period} periods={d.periods} links={[{ href: `/area?periode=${d.period}${p.areaIds[0] ? `&area=${p.areaIds[0]}` : ''}`, label: '← Detail Area' }]} />
+      <SiteHeader period={d.period} periods={d.periods} nav={{ active: 'pc', kpis: d.kpis }} links={[{ href: `/area?periode=${d.period}${p.areaIds[0] ? `&area=${p.areaIds[0]}` : ''}`, label: '← Halaman Sales' }]} />
       <section className="flex flex-col gap-3">
         <div className="flex flex-wrap gap-2.5">
           <Badge>Promoter (PC) · {monthName(d.period)}</Badge>

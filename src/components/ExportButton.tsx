@@ -1,6 +1,37 @@
 'use client';
 import { useState } from 'react';
 
+/**
+ * Selama gambar dibuat, buka semua kotak yang bisa di-scroll (tinggi maksimal, geser kanan-kiri)
+ * supaya PNG berisi tabel utuh tanpa scrollbar.
+ */
+async function withFullSize<T>(el: HTMLElement, run: () => Promise<T>): Promise<T> {
+  const saved: [HTMLElement, string][] = [];
+  const set = (n: HTMLElement, css: Partial<CSSStyleDeclaration>) => {
+    saved.push([n, n.getAttribute('style') ?? '']);
+    Object.assign(n.style, css);
+  };
+  for (const n of [el, ...Array.from(el.querySelectorAll('*'))]) {
+    if (!(n instanceof HTMLElement)) continue;
+    const cs = getComputedStyle(n);
+    if (/auto|scroll/.test(cs.overflowX + cs.overflowY) || cs.maxHeight !== 'none') {
+      set(n, { overflow: 'visible', maxHeight: 'none' });
+    }
+    if (cs.position === 'sticky') set(n, { position: 'static' });
+  }
+  // Lebarkan bagian ini sampai tabel terlebar muat penuh.
+  const wide = Math.max(el.scrollWidth, ...Array.from(el.querySelectorAll<HTMLElement>('table')).map((t) => t.scrollWidth + (t.getBoundingClientRect().left - el.getBoundingClientRect().left) * 2));
+  if (wide > el.clientWidth + 1) set(el, { width: `${Math.ceil(wide)}px`, maxWidth: 'none' });
+  try {
+    await new Promise((r) => requestAnimationFrame(() => r(null)));
+    return await run();
+  } finally {
+    for (const [n, st] of saved.reverse()) {
+      if (st) n.setAttribute('style', st); else n.removeAttribute('style');
+    }
+  }
+}
+
 /** Simpan bagian halaman sebagai gambar PNG (untuk dikirim ke grup WhatsApp). */
 export function ExportButton({ target, filename }: { target: string; filename: string }) {
   const [busy, setBusy] = useState(false);
@@ -15,11 +46,13 @@ export function ExportButton({ target, filename }: { target: string; filename: s
         setBusy(true);
         try {
           const { toPng } = await import('html-to-image');
-          const url = await toPng(el, {
+          const url = await withFullSize(el, () => toPng(el, {
             pixelRatio: 2,
             backgroundColor: '#ffffff',
-            filter: (n) => !(n instanceof HTMLElement && n.classList.contains('no-export')),
-          });
+            width: el.scrollWidth,
+            height: el.scrollHeight,
+            filter: (n) => !(n instanceof HTMLElement && (n.classList.contains('no-export'))),
+          }));
           const a = document.createElement('a');
           a.href = url;
           a.download = `${filename}.png`;

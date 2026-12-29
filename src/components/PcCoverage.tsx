@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { ExportButton } from '@/components/ExportButton';
-import { Panel, PanelTitle } from '@/components/ui';
+import { Info, Panel, PanelTitle } from '@/components/ui';
 import { PC_BUCKETS } from '@/lib/data';
 import type { Dashboard } from '@/lib/types';
 
@@ -45,7 +45,7 @@ export function PcCoverage({ d, areaIds, totalLabel = 'SAMPIT BIG', id = 'pc-cov
           </table>
         </div>
       )}
-      <p className="mb-0 mt-3 text-xs text-muted">PC = karyawan dengan posisi Promoter. Unit = HP (Sell Out All Type) yang di-scan promoter tersebut. Kelompok: 0 · 1–4 · 5–10 · 11–15 · 16–29 · 30 ke atas.</p>
+      <Info>PC = karyawan dengan posisi Promoter. Unit = HP (Sell Out All Type) yang di-scan promoter tersebut. Kelompok: 0 · 1–4 · 5–10 · 11–15 · 16–29 · 30 ke atas.</Info>
     </Panel>
   );
 }

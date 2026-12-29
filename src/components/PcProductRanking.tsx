@@ -1,28 +1,39 @@
 import Link from 'next/link';
 import { ExportButton } from '@/components/ExportButton';
-import { Panel, PanelTitle } from '@/components/ui';
+import { Info, Panel, PanelTitle } from '@/components/ui';
+import { ShowAll } from '@/components/ShowAll';
+import { xr } from '@/lib/rows';
 import { estActual } from '@/lib/calc';
 import type { NonPcPo, OtherPo, PcProduct, PcProductRow, PickupDay } from '@/lib/data';
 import { compareModels } from '@/lib/parse';
 import { monthName, nf, pct } from '@/lib/format';
 import type { Dashboard } from '@/lib/types';
 
-/** Tab PO by PC: ranking pickup (PO yang sudah diambil) dan ranking PO per PC, lalu rekap pickup per area. */
-export function PcProductRanking({ d, data }: { d: Dashboard; data: PcProduct }) {
+/** Halaman Reno17: bagian "po" = ranking PO per PC + pre-order lain; bagian "pickup" = ranking pickup per PC, pickup per area dan per tanggal. */
+export function PcProductRanking({ d, data, part }: { d: Dashboard; data: PcProduct; part: 'po' | 'pickup' }) {
   const other = data.poPeriod !== d.period;
   return (
     <div className="flex flex-col gap-6">
       {other && data.po.length > 0 && (
         <p className="m-0 rounded-xl bg-brown-tint px-3 py-2 text-sm font-semibold text-brown">PO {data.product} sudah ditutup. Data di bawah dari PO {monthName(data.poPeriod)}, dengan status pickup dari file PO terakhir yang di-upload.</p>
       )}
-      <div className="flex flex-wrap items-start gap-6">
-        <PickupTable d={d} product={data.product} rows={data.po} period={data.poPeriod} />
-        <RankTable d={d} id="pc-product-po" title={`Ranking PO ${data.product} by PC`} unit="PO" rows={data.po} po noEst
-          empty={`Belum ada PO ${data.product} atas nama promoter di bulan ini. Data dari file pre-order (Booking Order); upload ulang file itu bila perlu.`} />
-      </div>
-      <PickupByArea d={d} product={data.product} rows={data.po} nonPc={data.nonPc} period={data.poPeriod} />
-      <PickupDaily product={data.product} days={data.pickupDaily} totalPo={data.po.reduce((s, r) => s + r.qty, 0) + data.nonPc.reduce((s, r) => s + r.qty, 0)} period={data.poPeriod} />
-      <OtherPreorders product={data.product} rows={data.others} period={data.poPeriod} />
+      {part === 'po' ? (
+        <>
+          <RankTable d={d} id="pc-product-po" title={`Ranking PO ${data.product} by PC`} unit="PO" rows={data.po} po noEst
+            empty={`Belum ada PO ${data.product} atas nama promoter di bulan ini. Data dari file pre-order (Booking Order); upload ulang file itu bila perlu.`} />
+          <OtherPreorders product={data.product} rows={data.others} period={data.poPeriod} />
+        </>
+      ) : (
+        <>
+          <PickupByArea d={d} product={data.product} rows={data.po} nonPc={data.nonPc} period={data.poPeriod} />
+          <div className="flex flex-wrap items-start gap-6">
+            <PickupTable d={d} product={data.product} rows={data.po} period={data.poPeriod} />
+            <div className="flex min-w-0 flex-[1_1_420px] flex-col gap-6">
+              <PickupDaily product={data.product} days={data.pickupDaily} totalPo={data.po.reduce((s, r) => s + r.qty, 0) + data.nonPc.reduce((s, r) => s + r.qty, 0)} period={data.poPeriod} />
+            </div>
+          </div>
+        </>
+      )}
     </div>
   );
 }
@@ -42,9 +53,9 @@ function PickupTable({ d, product, rows: all, period }: { d: Dashboard; product:
     <Panel id={id} className="flex-[1_1_520px]">
       <PanelTitle title={`Ranking Pickup ${product} by PC`} right={<span className="flex items-center gap-3"><span className="text-sm font-semibold text-brown">{nf(tp)} dari {nf(tq)} PO diambil · {pct(rate(tp, tq))}</span><ExportButton target={id} filename={`${id}-${period}`} /></span>} />
       {rows.length === 0 ? <p className="m-0 text-sm text-muted">Belum ada data PO {product}. Upload file pre-order (Booking Order) terbaru agar status pickup ikut terbaca.</p> : (
-        <div className="max-h-[720px] overflow-auto">
+        <ShowAll total={rows.length} what="PC">
           <table className="t compact">
-            <thead className="sticky top-0 z-10 bg-white"><tr>
+            <thead><tr>
               <th className="text-center">Rank</th><th className="text-left">PC</th><th className="mh text-left">Area</th><th className="mh text-left">Trainer</th>
               <th className="num !text-blue-dark">Pickup</th><th className="mh num">PO</th><th className="mh num">Belum</th><th className="num !text-brown">% Pickup</th>
             </tr></thead>
@@ -54,7 +65,7 @@ function PickupTable({ d, product, rows: all, period }: { d: Dashboard; product:
                 const p = r.picked ?? 0;
                 const t = types(r);
                 return (
-                  <tr key={`${r.areaId}|${r.name}`}>
+                  <tr key={`${r.areaId}|${r.name}`} className={xr(i)}>
                     <td className="text-center font-extrabold text-blue-dark">{i + 1}</td>
                     <td className="font-bold">
                       <Link href={`/promoter?nama=${encodeURIComponent(r.name)}&periode=${period}`} className="text-ink underline decoration-blue-soft decoration-2 underline-offset-2">{r.name}</Link>
@@ -76,9 +87,9 @@ function PickupTable({ d, product, rows: all, period }: { d: Dashboard; product:
               <td className="num">{nf(tp)}</td><td className="mh num">{nf(tq)}</td><td className="mh num">{nf(tq - tp)}</td><td className="num">{pct(rate(tp, tq))}</td>
             </tr></tfoot>
           </table>
-        </div>
+        </ShowAll>
       )}
-      <p className="mb-0 mt-3 text-xs text-muted">Pickup = PO yang sudah punya tanggal di kolom Pickup Time pada file pre-order terakhir. Belum = PO yang masih menunggu diambil (pending/unpaid). PO yang dibatalkan tidak dihitung. Upload ulang file pre-order terbaru untuk memperbarui angka pickup.</p>
+      <Info>Pickup = PO yang sudah punya tanggal di kolom Pickup Time pada file pre-order terakhir. Belum = PO yang masih menunggu diambil (pending/unpaid). PO yang dibatalkan tidak dihitung. Upload ulang file pre-order terbaru untuk memperbarui angka pickup.</Info>
     </Panel>
   );
 }
@@ -147,7 +158,7 @@ function PickupByArea({ d, product, rows, nonPc, period }: { d: Dashboard; produ
           <td className="mh num">{nf(t.qty + t.nq)}</td><td className="mh num">{nf(t.picked + t.np)}</td><td className="num">{pct(rate(t.picked + t.np, t.qty + t.nq))}</td>
         </tr></tfoot>
       </table>
-      <p className="mb-0 mt-3 text-xs text-muted">PC = posisi Promoter. Non-PC = PO yang dibuat posisi lain{posNote ? `: ${posNote}` : ''}. Total = PC + Non-PC, diurutkan dari % pickup total tertinggi.</p>
+      <Info>PC = posisi Promoter. Non-PC = PO yang dibuat posisi lain{posNote ? `: ${posNote}` : ''}. Total = PC + Non-PC, diurutkan dari % pickup total tertinggi.</Info>
     </Panel>
   );
 }
@@ -160,8 +171,7 @@ const fmtDate = (s: string) => { const [y, m, d] = s.split('-').map(Number); ret
 function PickupDaily({ product, days, totalPo, period }: { product: string; days: PickupDay[]; totalPo: number; period: string }) {
   if (days.length === 0) return null;
   const id = 'pc-product-pickup-daily';
-  let cum = 0;
-  const rows = days.map((x) => { cum += x.pc + x.nonPc; return { ...x, cum }; });
+  const rows = days.map((x, i) => ({ ...x, cum: days.slice(0, i + 1).reduce((s, y) => s + y.pc + y.nonPc, 0) }));
   const t = days.reduce((s, x) => ({ pc: s.pc + x.pc, nonPc: s.nonPc + x.nonPc }), { pc: 0, nonPc: 0 });
   return (
     <Panel id={id}>
@@ -185,7 +195,7 @@ function PickupDaily({ product, days, totalPo, period }: { product: string; days
           <td className="mh num">{nf(t.pc + t.nonPc)}</td><td className="num">{pct(rate(t.pc + t.nonPc, totalPo))}</td>
         </tr></tfoot>
       </table>
-      <p className="mb-0 mt-3 text-xs text-muted">Pickup dihitung menurut tanggal di kolom Pickup Time. % dari PO = pickup kumulatif ÷ total PO {product} ({nf(totalPo)}).</p>
+      <Info>Pickup dihitung menurut tanggal di kolom Pickup Time. % dari PO = pickup kumulatif ÷ total PO {product} ({nf(totalPo)}).</Info>
     </Panel>
   );
 }
@@ -216,7 +226,7 @@ function OtherPreorders({ product, rows, period }: { product: string; rows: Othe
           <td className="num">{nf(t.picked)}</td><td className="num">{pct(rate(t.picked, t.qty))}</td>
         </tr></tfoot>
       </table>
-      <p className="mb-0 mt-3 text-xs text-muted">Booking di file pre-order yang bukan HP {product}: pre-order produk lain, aksesori, dan paper bag. Tidak dihitung di ranking, pickup, maupun angka KPI PO {product}. PO yang dibatalkan tidak dihitung.</p>
+      <Info>Booking di file pre-order yang bukan HP {product}: pre-order produk lain, aksesori, dan paper bag. Tidak dihitung di ranking, pickup, maupun angka KPI PO {product}. PO yang dibatalkan tidak dihitung.</Info>
     </Panel>
   );
 }
@@ -231,9 +241,9 @@ function RankTable({ d, id, title, unit, rows, po, noEst, empty }: { d: Dashboar
     <Panel id={id} className="flex-[1_1_520px]">
       <PanelTitle title={title} right={<span className="flex items-center gap-3"><span className="text-sm font-semibold text-brown">{rows.length} PC · {nf(total)} {unit}</span><ExportButton target={id} filename={`${id}-${d.period}`} /></span>} />
       {rows.length === 0 ? <p className="m-0 text-sm text-muted">{empty}</p> : (
-        <div className="max-h-[720px] overflow-auto">
+        <ShowAll total={rows.length} what="PC">
           <table className="t compact">
-            <thead className="sticky top-0 z-10 bg-white"><tr>
+            <thead><tr>
               <th className="text-center">Rank</th><th className="text-left">PC</th><th className="mh text-left">Area</th><th className="mh text-left">Sales</th><th className="mh text-left">Trainer</th>
               <th className="num !text-blue-dark">{po ? 'PO' : 'Unit'}</th>{po && <th className="mh num">Diambil</th>}{ongoing && <th className="mh num !text-brown">Est.</th>}
             </tr></thead>
@@ -241,7 +251,7 @@ function RankTable({ d, id, title, unit, rows, po, noEst, empty }: { d: Dashboar
               {rows.map((r, i) => {
                 const a = area.get(r.areaId);
                 return (
-                  <tr key={`${r.areaId}|${r.name}`}>
+                  <tr key={`${r.areaId}|${r.name}`} className={xr(i)}>
                     <td className="text-center font-extrabold text-blue-dark">{i + 1}</td>
                     <td className="font-bold">
                       <Link href={`/promoter?nama=${encodeURIComponent(r.name)}&periode=${d.period}`} className="text-ink underline decoration-blue-soft decoration-2 underline-offset-2">{r.name}</Link>
@@ -263,9 +273,9 @@ function RankTable({ d, id, title, unit, rows, po, noEst, empty }: { d: Dashboar
               <td className="num">{nf(total)}</td>{po && <td className="mh num">{nf(rows.reduce((s, r) => s + (r.picked ?? 0), 0))}</td>}{ongoing && <td className="mh num">{nf(est(total))}</td>}
             </tr></tfoot>
           </table>
-        </div>
+        </ShowAll>
       )}
-      <p className="mb-0 mt-3 text-xs text-muted">PC = karyawan dengan posisi Promoter. {po ? 'PO yang dibatalkan tidak dihitung. ' : 'Unit DEMO dan scan sistem otomatis tidak dihitung. '}{ongoing && `Est. = perkiraan akhir bulan (aktual ÷ Time Gone ${pct(d.timeGone)}). `}Klik nama PC untuk detailnya.</p>
+      <Info>PC = karyawan dengan posisi Promoter. {po ? 'PO yang dibatalkan tidak dihitung. ' : 'Unit DEMO dan scan sistem otomatis tidak dihitung. '}{ongoing && `Est. = perkiraan akhir bulan (aktual ÷ Time Gone ${pct(d.timeGone)}). `}Klik nama PC untuk detailnya.</Info>
     </Panel>
   );
 }
