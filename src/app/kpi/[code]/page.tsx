@@ -4,7 +4,7 @@ import { ComparisonDetail } from '@/components/ComparisonDetail';
 import { PrintButton } from '@/components/ExportButton';
 import { KpiTables } from '@/components/KpiRanking';
 import { PageShell, SetupNeeded, SiteHeader } from '@/components/SiteHeader';
-import { Badge, EstBadge, Info, Panel } from '@/components/ui';
+import { Badge, Empty, EstBadge, Info, Panel, PanelTitle } from '@/components/ui';
 import { dvdN, prevPeriod } from '@/lib/calc';
 import { cachedComparison, cachedDashboard as loadDashboard, cachedSellIn } from '@/lib/cached';
 import { SellInDaily, SellInMonthly, SellInTable } from '@/components/SellIn';
@@ -71,6 +71,12 @@ export default async function KpiPage({ params, searchParams }: { params: Promis
         </div>
       </Panel>
 
+      {isSi && !si && (
+        <Panel id="sellin-empty">
+          <PanelTitle title="Riwayat Sell In" />
+          <Empty>Riwayat harian, bulanan, per area, per tipe dan per toko akan muncul di sini setelah admin meng-upload ulang file Sell In (Sales order details) di Admin → Upload. File yang di-upload sebelum fitur ini belum menyimpan riwayatnya.</Empty>
+        </Panel>
+      )}
       {si && (
         <>
           <div className="flex flex-wrap items-start gap-6">
