@@ -476,3 +476,44 @@ export async function loadSellIn(areaIds: string[] | null = null): Promise<impor
        from v_sellin, lim where day >= lim.d and ($1::uuid[] is null or area_id = any($1::uuid[]))
       group by 1, 2, 3, 4`, [areaIds]);
 }
+
+/** Per bulan: unit (dari Sell Out harian) dan value rupiah (harga per unit di file, sisanya Harga per Tipe) per seri. */
+export type MonthSeries = { period: string; lastDay: number; units: Record<string, number>; value: Record<string, number>; hasValue: boolean; noPrice: number };
+export type ValueDvd = { a: Record<'HP' | 'IoT', number>; b: Record<'HP' | 'IoT', number>; hasValue: boolean };
+
+export async function loadMonthlySeries(areaIds: string[], cmp: { a: string; b: string; n: number }): Promise<{ series: SeriesInfo[]; months: MonthSeries[]; dvd: ValueDvd }> {
+  const [series, prices, units, models, dvdRows] = await Promise.all([
+    loadSeries(), loadPrices(),
+    q<{ period: string; series: string; qty: number; last_day: number }>(
+      `select period, series, sum(qty) as qty, max(max(day)) over (partition by period) as last_day from v_sales where area_id = any($1::uuid[]) group by period, series`, [areaIds]),
+    q<{ period: string; model: string; qty: number; value: number; priced: number }>(
+      `select period, model, sum(qty) as qty, sum(value) as value, sum(priced) as priced from v_model_daily where area_id = any($1::uuid[]) group by period, model`, [areaIds]),
+    q<{ period: string; model: string; qty: number; value: number; priced: number }>(
+      `select period, model, sum(qty) as qty, sum(value) as value, sum(priced) as priced from v_model_daily
+        where area_id = any($1::uuid[]) and period = any($2::text[]) and day <= $3 group by period, model`, [areaIds, [cmp.a, cmp.b], cmp.n]),
+  ]);
+  const rules = series.map((s) => ({ ...s, re: new RegExp(s.pattern, 'i') }));
+  const ruleOf = (m: string) => rules.find((r) => r.re.test(m));
+  const map = new Map<string, MonthSeries>();
+  const get = (p: string) => { let m = map.get(p); if (!m) { m = { period: p, lastDay: 0, units: {}, value: {}, hasValue: false, noPrice: 0 }; map.set(p, m); } return m; };
+  for (const r of units) { const m = get(r.period); m.units[r.series] = (m.units[r.series] ?? 0) + r.qty; m.lastDay = Math.max(m.lastDay, r.last_day); }
+  for (const r of models) {
+    const rule = ruleOf(r.model);
+    if (!rule) continue;
+    const m = get(r.period);
+    const v = valueOf({ [r.model]: { qty: r.qty, value: r.value, priced: r.priced } }, prices);
+    m.value[rule.name] = (m.value[rule.name] ?? 0) + v.value;
+    m.noPrice += v.noPrice;
+    if (r.priced > 0) m.hasValue = true;
+  }
+  const dvd: ValueDvd = { a: { HP: 0, IoT: 0 }, b: { HP: 0, IoT: 0 }, hasValue: false };
+  for (const r of dvdRows) {
+    const rule = ruleOf(r.model);
+    if (!rule) continue;
+    const v = valueOf({ [r.model]: { qty: r.qty, value: r.value, priced: r.priced } }, prices).value;
+    if (r.period === cmp.a) dvd.a[rule.category] += v;
+    if (r.period === cmp.b) dvd.b[rule.category] += v;
+    if (r.priced > 0) dvd.hasValue = true;
+  }
+  return { series, months: [...map.values()].sort((x, y) => x.period.localeCompare(y.period)), dvd };
+}

@@ -14,7 +14,8 @@ export type PromoterUnits = { name: string; units: number; iot: number; series: 
 /** value = jumlah harga per unit dari file (Highest Retail Price, bila ada); priced = unit yang punya harga itu. */
 export type PromoterDay = { area_id: string; name: string; day: number; model: string; series: string; category: 'HP' | 'IoT'; qty: number; value: number; priced: number; variant: string; color: string };
 /** Penjualan harian per area per tipe, semua karyawan (setelah pengecualian demo/sistem). */
-export type ModelDay = { area_id: string; day: number; model: string; category: 'HP' | 'IoT'; qty: number };
+/** value = jumlah Highest Retail Price per unit dari file (bila ada); priced = unit yang punya harga itu. */
+export type ModelDay = { area_id: string; day: number; model: string; category: 'HP' | 'IoT'; qty: number; value: number; priced: number };
 export type MonthData = { period: string; lastDay: number; hp: number; iot: number; rows: DailyRow[]; promoters: Record<string, PromoterUnits[]>; promoterDays: PromoterDay[]; modelDays: ModelDay[] };
 
 const VARIANT_RANK: Record<string, number> = { C: 0, X: 1, '': 2, S: 3, F: 4, PRO: 5, 'PRO MAX': 6, PLUS: 7, ULTRA: 8 };
@@ -250,8 +251,10 @@ export function parseVerification(
       const mt = modelType(model);
       const mk = `${dt.d}|${areaId}|${mt}`;
       let md = M.mdIdx!.get(mk);
-      if (!md) { md = { area_id: areaId, day: dt.d, model: mt, category: rule.category, qty: 0 }; M.mdIdx!.set(mk, md); M.modelDays.push(md); }
+      if (!md) { md = { area_id: areaId, day: dt.d, model: mt, category: rule.category, qty: 0, value: 0, priced: 0 }; M.mdIdx!.set(mk, md); M.modelDays.push(md); }
       md.qty += qty;
+      const price = Number(String(get('Highest Retail Price') ?? '').replace(/[^\d.]/g, ''));
+      if (price > 0) { md.value += price * qty; md.priced += qty; }
     }
     M.lastDay = Math.max(M.lastDay, dt.d);
     if (rule.category === 'HP') M.hp += qty; else M.iot += qty;

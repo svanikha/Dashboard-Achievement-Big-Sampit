@@ -91,7 +91,7 @@ export async function appendPromoterDays(uploadId: string, rows: z.infer<typeof 
   return { ok: 'ok' };
 }
 
-const modelDay = z.object({ area_id: uuid, day: z.number().int().min(1).max(31), model: z.string().max(120), category: z.enum(['HP', 'IoT']), qty: z.number() });
+const modelDay = z.object({ area_id: uuid, day: z.number().int().min(1).max(31), model: z.string().max(120), category: z.enum(['HP', 'IoT']), qty: z.number(), value: z.number().default(0), priced: z.number().default(0) });
 
 /** Langkah 2c: penjualan harian per area per tipe (semua karyawan). */
 export async function appendModelDays(uploadId: string, rows: z.infer<typeof modelDay>[]): Promise<Result> {
@@ -101,9 +101,9 @@ export async function appendModelDays(uploadId: string, rows: z.infer<typeof mod
   const up = await q<{ period: string }>(`select period from uploads where id = $1 and status = 'proses'`, [id]);
   if (!up[0]) return { error: 'Upload tidak ditemukan atau sudah selesai.' };
   await q(
-    `insert into model_daily (upload_id, period, area_id, day, model, category, qty)
-     select $1, $2, * from unnest($3::uuid[], $4::int[], $5::text[], $6::text[], $7::numeric[])`,
-    [id, up[0].period, list.map((r) => r.area_id), list.map((r) => r.day), list.map((r) => r.model), list.map((r) => r.category), list.map((r) => r.qty)]);
+    `insert into model_daily (upload_id, period, area_id, day, model, category, qty, value, priced)
+     select $1, $2, * from unnest($3::uuid[], $4::int[], $5::text[], $6::text[], $7::numeric[], $8::numeric[], $9::numeric[])`,
+    [id, up[0].period, list.map((r) => r.area_id), list.map((r) => r.day), list.map((r) => r.model), list.map((r) => r.category), list.map((r) => r.qty), list.map((r) => r.value), list.map((r) => r.priced)]);
   return { ok: 'ok' };
 }
 
