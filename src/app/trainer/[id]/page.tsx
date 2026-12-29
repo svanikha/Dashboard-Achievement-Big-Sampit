@@ -13,7 +13,7 @@ import { EstNote } from '@/components/KpiRanking';
 import { ach, estAch, estActual } from '@/lib/calc';
 import { cachedDashboard as loadDashboard, cachedHomeExtras, cachedPromoters } from '@/lib/cached';
 import { fmtValue, monthName, pct } from '@/lib/format';
-import { kpiSummary, overallRanking } from '@/lib/rankings';
+import { kpiSummary, overallRanking, tgOf } from '@/lib/rankings';
 import { isConfigured } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
@@ -83,8 +83,8 @@ export default async function TrainerPage({ params, searchParams }: { params: Pr
                         <td className="mh num">{tg ? fmtValue(tg, k.unit) : '–'}</td>
                         <td className="mh num">{fmtValue(v, k.unit)}</td>
                         <td className="text-center font-extrabold">{x == null ? <span className="text-xs font-normal text-muted">Target belum diisi</span> : pct(x)}</td>
-                        <td className="mh num text-muted">{fmtValue(estActual(v, d.timeGone), k.unit)}</td>
-                        <td className="text-center"><EstBadge est={estAch(x, d.timeGone)} prefix="" /></td>
+                        <td className="mh num text-muted">{fmtValue(estActual(v, tgOf(d, k)), k.unit)}</td>
+                        <td className="text-center"><EstBadge est={estAch(x, tgOf(d, k))} prefix="" /></td>
                         <td className="num">{tot.actual ? pct(v / tot.actual) : '–'}</td>
                         <td className="mh num text-muted">{tot.target ? pct(tg / tot.target) : '–'}</td>
                       </tr>
@@ -94,7 +94,7 @@ export default async function TrainerPage({ params, searchParams }: { params: Pr
                 <tfoot><tr><td>Total<span className="ms block text-[11px] font-medium">{fmtValue(tot.actual, k.unit)} / {fmtValue(tot.target, k.unit)}</span></td><td className="mh" /><td className="mh num">{areas.reduce((n, a) => n + (d.pc[a.id] ?? 0), 0) || '–'}</td><td className="mh num">{fmtValue(tot.target, k.unit)}</td><td className="mh num">{fmtValue(tot.actual, k.unit)}</td><td className="text-center">{pct(tot.ach, 1)}</td><td className="mh num">{fmtValue(tot.estActual, k.unit)}</td><td className="text-center">{pct(tot.est)}</td><td className="num">100%</td><td className="mh num">100%</td></tr></tfoot>
               </table>
             </div>
-            <EstNote tg={d.timeGone} />
+            <EstNote tg={tgOf(d, k)} />
           </Panel>
         );
       })()}

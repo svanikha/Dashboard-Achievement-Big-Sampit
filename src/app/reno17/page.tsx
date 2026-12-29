@@ -7,7 +7,8 @@ import { PageShell, SetupNeeded, SiteHeader } from '@/components/SiteHeader';
 import Link from 'next/link';
 import { Badge, Empty, Tabs } from '@/components/ui';
 import { AREA_PROGRAM, HEROES } from '@/lib/heroes';
-import { cachedDashboard as loadDashboard, cachedHeroes, cachedPcProduct } from '@/lib/cached';
+import { cachedDashboardRaw as loadDashboard, cachedHeroes, cachedPcProduct } from '@/lib/cached';
+import { applyRenoSellOut } from '@/lib/renoSwap';
 import { fmtValue, monthName, nf, pct } from '@/lib/format';
 import { isPoKpi, productOf } from '@/lib/nav';
 import { kpiSummary } from '@/lib/rankings';
@@ -51,7 +52,7 @@ export default async function Reno17Page({ searchParams }: { searchParams: Promi
 
   return (
     <PageShell>
-      <SiteHeader period={d.period} periods={d.periods} nav={{ active: 'reno17', kpis: d.kpis }} />
+      <SiteHeader period={d.period} periods={d.periods} nav={{ active: 'reno17', kpis: applyRenoSellOut(d, heroes).kpis }} />
       <section className="flex flex-col gap-3">
         <div className="flex flex-wrap gap-2.5"><Badge>{monthName(d.period)} · Time Gone {pct(d.timeGone)}</Badge></div>
         <h1 className="m-0 text-4xl font-extrabold leading-[1.05] tracking-tight text-blue-dark sm:text-[52px]">{product}</h1>

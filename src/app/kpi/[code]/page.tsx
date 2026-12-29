@@ -22,6 +22,7 @@ export default async function KpiPage({ params, searchParams }: { params: Promis
   const d = await loadDashboard(sp.periode);
   const k = d.kpis.find((x) => x.code === code);
   if (!k) notFound();
+  if (k.swap) redirect(`/reno17?periode=${d.period}&tab=sellout`);
   if (isPoKpi(k)) redirect(`/reno17?periode=${d.period}`);
   const s = kpiSummary(d, k);
   const cat = k.source === 'so_hp' ? 'HP' as const : k.source === 'so_iot' ? 'IoT' as const : null;
