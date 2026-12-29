@@ -141,6 +141,10 @@ const rekapInput = z.object({
   period, kpiId: uuid, fileName: z.string().max(200), asOf: z.number().int().min(1).max(31), mode: z.enum(['replace', 'append']), saveTargets: z.boolean(),
   rows: z.array(z.object({ area_id: uuid, actual: z.number(), target: z.number().nullable() })).min(1).max(500),
   people: z.array(z.object({ area_id: uuid, name: z.string().min(1).max(120), position: z.string().max(80), model: z.string().max(120), qty: z.number(), picked: z.number(), other: z.boolean().optional(), pickup_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(), variant: z.string().max(40).optional(), color: z.string().max(60).optional() })).max(20000).optional(),
+  sellIn: z.object({
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    lines: z.array(z.object({ day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), area_id: uuid, store: z.string().max(160), model: z.string().max(120), qty: z.number(), value: z.number() })).max(60000),
+  }).optional(),
 });
 
 export async function saveRekap(input: z.infer<typeof rekapInput>): Promise<Result> {
@@ -153,9 +157,17 @@ export async function saveRekap(input: z.infer<typeof rekapInput>): Promise<Resu
       const { rows } = await c.query<{ id: string }>(
         `insert into uploads (kind, period, kpi_id, file_name, row_count, as_of_day, summary, status, created_by, created_by_name)
          values ('rekap', $1, $2, $3, $4, $5, $6, 'aktif', $7, $8) returning id`,
-        [v.period, v.kpiId, v.fileName, v.rows.length, v.asOf, { areas: agg.size, total: [...agg.values()].reduce((s, a) => s + a.actual, 0), mode: v.mode }, me.id, me.name]);
+        [v.period, v.kpiId, v.fileName, v.rows.length, v.asOf, { areas: agg.size, total: [...agg.values()].reduce((s, a) => s + a.actual, 0), mode: v.mode, ...(v.sellIn ? { sellin_from: v.sellIn.from, sellin_to: v.sellIn.to, sellin_lines: v.sellIn.lines.length } : {}) }, me.id, me.name]);
       const upId = rows[0].id;
       if (v.mode === 'replace') await c.query(`update uploads set status = 'diganti' where kind = 'rekap' and period = $1 and kpi_id = $2 and status = 'aktif' and id <> $3`, [v.period, v.kpiId, upId]);
+      const sl = v.sellIn?.lines ?? [];
+      for (let i = 0; i < sl.length; i += 5000) {
+        const ch = sl.slice(i, i + 5000);
+        await c.query(
+          `insert into sellin_lines (upload_id, day, area_id, store, model, qty, value)
+           select $1, * from unnest($2::date[], $3::uuid[], $4::text[], $5::text[], $6::numeric[], $7::numeric[])`,
+          [upId, ch.map((x) => x.day), ch.map((x) => x.area_id), ch.map((x) => x.store), ch.map((x) => x.model), ch.map((x) => x.qty), ch.map((x) => x.value)]);
+      }
       const ppl = v.people ?? [];
       for (let i = 0; i < ppl.length; i += 2000) {
         const ch = ppl.slice(i, i + 2000);

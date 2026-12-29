@@ -393,15 +393,20 @@ export function parsePreorder(rows: Record<string, unknown>[], opts: { areas: Ar
 
 /* ---------- File Sell In mentah (Sales order IMEI) ---------- */
 
-/** "Sales order IMEI": 1 baris per unit, area = Receiving warehouse Sales Organization, nilai = Billing Piece Price. */
+/** File Sell In ("Sales order IMEI" 1 baris per unit, atau "Sales order details" dengan kolom jumlah): area = Receiving warehouse Sales Organization, nilai = Billing Piece Price × jumlah. */
 export const isSellIn = (headers: string[]) =>
   headers.some((h) => norm(h) === 'RECEIVING WAREHOUSE SALES ORGANIZATION') && headers.some((h) => norm(h) === 'BILLING PIECE PRICE');
+
+/** Satu baris riwayat Sell In: per tanggal, area, toko, tipe (HP saja, tanpa DEMO dan order batal). */
+export type SellInLine = { day: string; area_id: string; store: string; model: string; qty: number; value: number };
 
 export type SellInResult = RekapResult & {
   period: string; lastDay: number; units: number; value: number;
   /** Unit yang tidak dihitung, per alasan (demo, IoT/lainnya, dibatalkan). */
   excluded: Record<string, { units: number; value: number }>;
   otherMonths: number;
+  /** Riwayat semua bulan di file, untuk halaman Sell In (harian, bulanan, per toko, per tipe). */
+  lines: SellInLine[]; from: string; to: string;
 };
 
 /** Sell In All Type = nilai (Rp) unit HP (A/Reno/Find) di bulan terbaru file, tanpa unit DEMO dan order yang dibatalkan. */
@@ -411,30 +416,50 @@ export function parseSellIn(rows: Record<string, unknown>[], opts: { areas: Area
   const dated = rows.map((r) => { const g = getter(r); return { g, dt: toDate(g('Ordering Time') ?? g('Billing Time')) }; }).filter((x) => x.dt);
   const period = dated.reduce((p, x) => { const k = `${x.dt!.y}-${String(x.dt!.m).padStart(2, '0')}`; return k > p ? k : p; }, '');
   const byArea = new Map<string, RekapRow>();
+  const lines = new Map<string, SellInLine>();
   const unknown = new Set<string>();
   const excluded: SellInResult['excluded'] = {};
-  const skip = (why: string, v: number) => { const e = (excluded[why] ??= { units: 0, value: 0 }); e.units++; e.value += v; };
-  let lastDay = 0, units = 0, value = 0, otherMonths = 0;
+  const skip = (why: string, u: number, v: number) => { const e = (excluded[why] ??= { units: 0, value: 0 }); e.units += u; e.value += v; };
+  let lastDay = 0, units = 0, value = 0, otherMonths = 0, from = '', to = '';
   for (const { g, dt } of dated) {
-    if (`${dt!.y}-${String(dt!.m).padStart(2, '0')}` !== period) { otherMonths++; continue; }
+    const per = `${dt!.y}-${String(dt!.m).padStart(2, '0')}`;
+    const day = `${per}-${String(dt!.d).padStart(2, '0')}`;
+    if (!from || day < from) from = day;
+    if (day > to) to = day;
+    const cur = per === period;
+    if (!cur) otherMonths++;
     const price = Number(g('Billing Piece Price') ?? g('Order Piece Price')) || 0;
+    // "Sales order details": satu baris bisa berisi beberapa unit (Billing/Order Quantity). File IMEI: 1 unit per baris.
+    const qty = Number(g('Billing Quantity') ?? g('Order Quantity') ?? 1) || Number(g('Order Quantity')) || 1;
+    const amount = price * qty;
     const model = stripOppo(String(g('Goods Version') ?? g('Goods Name') ?? ''));
-    if (/CANCEL/i.test(String(g('Order Status') ?? '')) || String(g('cancel time') ?? '').trim()) { skip('dibatalkan', price); continue; }
-    if (/\bDEMO\b/i.test(model)) { skip('unit DEMO', price); continue; }
+    if (/CANCEL/i.test(String(g('Order Status') ?? '')) || String(g('cancel time') ?? '').trim()) { if (cur) skip('dibatalkan', qty, amount); continue; }
+    if (/\bDEMO\b/i.test(model)) { if (cur) skip('unit DEMO', qty, amount); continue; }
+    // Aksesoris bernama seri HP (mis. "RENO 17 TEMPERED GLASS SCREEN PROTECTOR", "RENO16 X BABY MONSTER ACC") bukan unit HP.
+    if (/PROTECTOR|TEMPERED|\bGLASS\b|\bCASE\b|\bACC\b|ACCESSOR|\bCABLE\b|ADAPTER|CHARGER|\bCOVER\b/i.test(model)) { if (cur) skip('aksesoris', qty, amount); continue; }
     const rule = classify(model);
-    if (rule?.category !== 'HP') { skip(rule ? `${rule.name} (bukan HP)` : 'model lain', price); continue; }
+    if (rule?.category !== 'HP') { if (cur) skip(rule ? `${rule.name} (bukan HP)` : 'model lain', qty, amount); continue; }
     const region = String(g('Receiving warehouse Sales Organization') ?? '').trim() || '(kosong)';
     const area_id = areaOf(region);
+    if (area_id) {
+      const store = cleanStore(g('Buyer') ?? g('Receiving Warehouse'));
+      const lk = `${day}|${area_id}|${store}|${model}`;
+      const l = lines.get(lk) ?? { day, area_id, store, model, qty: 0, value: 0 };
+      l.qty += qty; l.value += amount;
+      lines.set(lk, l);
+    }
+    if (!cur) continue;
     if (!area_id) unknown.add(region);
     const k = area_id ?? `?${region}`;
     const row = byArea.get(k) ?? { region, area_id, sales: '', target: null, actual: 0 };
-    row.actual += price;
+    row.actual += amount;
     byArea.set(k, row);
     lastDay = Math.max(lastDay, dt!.d);
-    units++; value += price;
+    units += qty; value += amount;
   }
   return {
     rows: [...byArea.values()].sort((a, b) => b.actual - a.actual), unknownAreas: [...unknown], headerRow: 1,
-    actualColumn: 'Billing Piece Price (HP, tanpa DEMO)', targetColumn: null, period, lastDay, units, value, excluded, otherMonths,
+    actualColumn: 'Billing Piece Price × jumlah (HP, tanpa DEMO)', targetColumn: null, period, lastDay, units, value, excluded, otherMonths,
+    lines: [...lines.values()], from, to,
   };
 }

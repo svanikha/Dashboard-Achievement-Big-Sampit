@@ -223,6 +223,25 @@ describe('Sell In (Sales order IMEI)', () => {
     expect(r.otherMonths).toBe(1);
     expect(r.unknownAreas).toEqual(['KAPUAS']);
   });
+
+  it('menghitung jumlah unit per baris dan menyimpan riwayat semua bulan per toko', () => {
+    const series: SeriesRule[] = [{ name: 'A Series', category: 'HP', pattern: '^A\\d' }];
+    const row = (model: string, qty: number | string, time: string, status = 'To be Signed') => ({
+      'Receiving warehouse Sales Organization': 'PKY 1', Buyer: 'SMQ-SMQ-TOKO MAJU', 'Goods Version': model, 'Billing Piece Price': 2524000,
+      'Billing Quantity': qty, 'Order Quantity': qty === '' ? 3 : qty, 'Ordering Time': time, 'Order Status': status,
+    });
+    const rows = [row('A6c 4+64', 2, '2026-12-03 10:00:00'), row('A6c 4+64', 1, '2026-12-03 15:00:00'), row('A6c 4+64', 5, '2026-11-20 10:00:00'), row('A6c 4+64', '', '2026-12-04 10:00:00', 'Cancelled')];
+    const r = parseSellIn(rows, { areas: [{ id: 'a1', name: 'PKY 1' }], aliases: [], series, excludePattern: '' });
+    expect(r.units).toBe(3);
+    expect(r.value).toBe(3 * 2524000);
+    expect(r.excluded['dibatalkan'].units).toBe(3);
+    expect(r.from).toBe('2026-11-20');
+    expect(r.to).toBe('2026-12-04');
+    expect(r.lines).toEqual([
+      { day: '2026-12-03', area_id: 'a1', store: 'TOKO MAJU', model: 'A6c 4+64', qty: 3, value: 3 * 2524000 },
+      { day: '2026-11-20', area_id: 'a1', store: 'TOKO MAJU', model: 'A6c 4+64', qty: 5, value: 5 * 2524000 },
+    ]);
+  });
 });
 
 describe('modelType', () => {

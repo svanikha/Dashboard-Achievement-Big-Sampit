@@ -467,3 +467,12 @@ export async function loadHeroes(): Promise<HeroesData> {
   }
   return { rows: [...m.values()], lastDate, hasTargets: Object.keys(targets).length > 0, areaQty, areaTargets, areaLast };
 }
+
+/** Riwayat Sell In (HP) 4 bulan terakhir: per tanggal, area, toko, tipe. areaIds kosong = semua area. */
+export async function loadSellIn(areaIds: string[] | null = null): Promise<import('./sellin').SiLine[]> {
+  return q<import('./sellin').SiLine>(
+    `with lim as (select date_trunc('month', max(day)) - interval '3 months' as d from v_sellin)
+     select to_char(day, 'YYYY-MM-DD') as day, area_id, store, model, sum(qty)::float8 as qty, sum(value)::float8 as value
+       from v_sellin, lim where day >= lim.d and ($1::uuid[] is null or area_id = any($1::uuid[]))
+      group by 1, 2, 3, 4`, [areaIds]);
+}

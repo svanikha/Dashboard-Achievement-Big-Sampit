@@ -1,7 +1,7 @@
 /* Skema database. Dijalankan otomatis (idempoten) saat aplikasi pertama kali tersambung ke database,
    jadi tidak ada SQL yang perlu dijalankan manual. Tambahkan perubahan baru di akhir sebagai langkah baru. */
 
-export const SCHEMA_VERSION = 10;
+export const SCHEMA_VERSION = 11;
 
 export const SCHEMA_SQL = /* sql */ `
 create extension if not exists pgcrypto;
@@ -228,6 +228,27 @@ create table if not exists model_daily (
 create index if not exists model_daily_period_idx on model_daily(period);
 create or replace view v_model_daily as
   select m.* from model_daily m join uploads u on u.id = m.upload_id where u.status = 'aktif';
+
+-- v11: riwayat Sell In per tanggal, area, toko dan tipe (HP), dari file Sell In. Satu file bisa berisi beberapa bulan.
+create table if not exists sellin_lines (
+  upload_id uuid not null references uploads(id) on delete cascade,
+  day date not null,
+  area_id uuid not null references areas(id) on delete cascade,
+  store text not null,
+  model text not null,
+  qty numeric not null default 0,
+  value numeric not null default 0
+);
+create index if not exists sellin_lines_day_idx on sellin_lines(day);
+-- Untuk tiap tanggal dipakai upload terbaru yang mencakup tanggal itu (summary.sellin_from..sellin_to),
+-- jadi file yang hanya berisi Desember tidak menghapus riwayat Oktober–November dari file sebelumnya.
+create or replace view v_sellin as
+  select l.* from sellin_lines l join uploads u on u.id = l.upload_id
+  where u.status in ('aktif', 'diganti')
+    and not exists (
+      select 1 from uploads n
+      where n.created_at > u.created_at and n.status in ('aktif', 'diganti') and n.summary ? 'sellin_from'
+        and l.day between (n.summary->>'sellin_from')::date and (n.summary->>'sellin_to')::date);
 
 create table if not exists schema_meta (id int primary key default 1, version int not null);
 `;
