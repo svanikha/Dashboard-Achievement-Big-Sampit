@@ -245,6 +245,7 @@ function Uploader(p: Props & { onAlias: (t: string, a: string) => Promise<void>;
       period, kpiId, fileName: loaded.file.name, asOf, mode, saveTargets,
       rows: r.rows.filter((x) => x.area_id).map((x) => ({ area_id: x.area_id!, actual: x.actual, target: x.target })),
       people: 'people' in r ? r.people : undefined,
+      sellIn: 'lines' in r && r.from ? { from: r.from, to: r.to, lines: r.lines } : undefined,
     });
     setBusy(null);
     if (res.error) return p.onError(`Gagal menyimpan: ${res.error}`);
@@ -367,7 +368,8 @@ function Uploader(p: Props & { onAlias: (t: string, a: string) => Promise<void>;
               {si && 'excluded' in rek.r && (
                 <p className="mt-0 text-sm">File Sell In: <b>{nf(rek.r.units)} unit HP</b> senilai <b>{fmtValue(rek.r.value, 'rupiah')}</b> · {monthName(rek.r.period)} s/d tgl {rek.r.lastDay} dihitung
                   {Object.entries(rek.r.excluded).map(([k, v]) => <span key={k}> · {k}: {nf(v.units)} unit ({fmtValue(v.value, 'rupiah')}) tidak dihitung</span>)}
-                  {rek.r.otherMonths > 0 && <> · {nf(rek.r.otherMonths)} unit bulan lain dilewati</>}.
+                  {rek.r.otherMonths > 0 && <> · baris bulan lain tidak masuk KPI bulan ini, tetapi disimpan untuk riwayat</>}.
+                  {rek.r.from && <> Riwayat Sell In {rek.r.from.split('-').reverse().join('/')} – {rek.r.to.split('-').reverse().join('/')} ({nf(rek.r.lines.length)} baris toko × tipe × tanggal) ikut tersimpan.</>}
                 </p>
               )}
               <p className="mt-0 text-xs text-muted">Header di baris {rek.r.headerRow} · kolom aktual: <b>{rek.r.actualColumn}</b>{rek.r.targetColumn && <> · kolom target: <b>{rek.r.targetColumn}</b></>}</p>
