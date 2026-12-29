@@ -4,8 +4,10 @@ import { ExportButton, PrintButton } from '@/components/ExportButton';
 import { PromoterCalendar } from '@/components/PromoterCalendar';
 import { PromoterMonthly } from '@/components/PromoterMonthly';
 import { PageShell, SetupNeeded, SiteHeader } from '@/components/SiteHeader';
-import { Badge, Panel, PanelTitle } from '@/components/ui';
-import { cachedDashboard as loadDashboard, cachedPromoterDetail as loadPromoterDetail } from '@/lib/cached';
+import { Badge, Info, Panel, PanelTitle } from '@/components/ui';
+import { cachedDashboard as loadDashboard, cachedHeroes, cachedPromoterDetail as loadPromoterDetail } from '@/lib/cached';
+import { fmtDay, HEROES, heroWinners } from '@/lib/heroes';
+import { compareModels } from '@/lib/parse';
 import type { PromoterModel } from '@/lib/data';
 import { estActual } from '@/lib/calc';
 import { isConfigured } from '@/lib/db';
@@ -65,7 +67,11 @@ export default async function PromoterPage({ searchParams }: { searchParams: SP 
   if (!name) notFound();
   await requireViewer(`/promoter?nama=${encodeURIComponent(name)}`);
   const d = await loadDashboard(sp.periode);
-  const p = await loadPromoterDetail(name, d.period);
+  const [p, heroes] = await Promise.all([loadPromoterDetail(name, d.period), cachedHeroes()]);
+  const product = HEROES.name.replace(/\s*Heroes$/, '');
+  const key = name.toUpperCase();
+  const hero = heroWinners(heroes.rows).find((r) => r.name.toUpperCase() === key) ?? null;
+  const shortRange = `${fmtDay(HEROES.start).replace(/\s\d{4}$/, '')} – ${fmtDay(HEROES.end)}`;
   const areaNames = Object.fromEntries(d.areas.map((a) => [a.id, a.name]));
 
   const hp = p.models.filter((m) => m.category === 'HP').reduce((s, m) => s + m.qty, 0);
@@ -156,29 +162,53 @@ export default async function PromoterPage({ searchParams }: { searchParams: SP 
         </div>
       </Panel>
 
-      <Panel id="promoter-po">
-        <PanelTitle title={p.po.length === 1 ? `Detail ${p.po[0].kpi}` : 'Detail PO'} right={<ExportButton target="promoter-po" filename={`po-${p.name}-${d.period}`} />} />
-        {p.po.length === 0 ? (
-          <p className="m-0 text-sm text-muted">Belum ada PO atas nama promoter ini di {monthName(d.period)}. Data terisi dari file pre-order (Booking Order) yang di-upload.</p>
-        ) : (
-          <div className="grid gap-4 sm:grid-cols-2">
-            {p.po.map((g) => (
+      <Panel id="promoter-reno17">
+        <PanelTitle title="Detail BK" right={<ExportButton target="promoter-reno17" filename={`detail-bk-${p.name}-${d.period}`} />} />
+        <p className="-mt-2 mb-3 text-sm font-bold text-brown">Produk fokus (BK / Baokhuan): {product}</p>
+        <div className="grid gap-6 lg:grid-cols-2">
+          <div className="flex min-w-0 flex-col gap-2">
+            <h3 className="m-0 text-lg font-extrabold text-blue-dark">PO & Pickup {product}</h3>
+            {p.po.length === 0 ? (
+              <p className="m-0 text-sm text-muted">Belum ada PO atas nama promoter ini di {monthName(d.period)}. Data terisi dari file pre-order (Booking Order) yang di-upload.</p>
+            ) : p.po.map((g) => (
               <div key={g.kpi} className="flex flex-col gap-2">
                 <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                  <span className="text-sm font-extrabold text-ink">{g.kpi}</span>
                   <span className="text-2xl font-extrabold text-blue-dark">{nf(g.total)} PO</span>
-                  <span className="text-xs text-ink2">{nf(g.picked)} sudah diambil · {nf(g.total - g.picked)} belum</span>
+                  <span className="text-sm font-bold text-ink2">{nf(g.picked)} sudah pickup ({pctOf(g.picked, g.total)}%) · {nf(g.total - g.picked)} belum</span>
                 </div>
                 <table className="t compact">
-                  <thead><tr><th className="text-left">Tipe</th><th className="num">PO</th><th className="num">Sudah diambil</th><th className="num">Porsi</th></tr></thead>
-                  <tbody>{g.models.map((m) => <tr key={m.model}><td className="font-bold">{m.model}</td><td className="num font-extrabold">{nf(m.qty)}</td><td className="num">{nf(m.picked)}</td><td className="num text-muted">{pctOf(m.qty, g.total)}%</td></tr>)}</tbody>
-                  <tfoot><tr><td>Total</td><td className="num">{nf(g.total)}</td><td className="num">{nf(g.picked)}</td><td className="num">100%</td></tr></tfoot>
+                  <thead><tr><th className="text-left">Tipe</th><th className="num">PO</th><th className="num">Pickup</th><th className="num">Belum</th><th className="num">% Pickup</th></tr></thead>
+                  <tbody>{g.models.map((m) => <tr key={m.model}><td className="font-bold">{m.model}</td><td className="num font-extrabold">{nf(m.qty)}</td><td className="num">{nf(m.picked)}</td><td className="num">{nf(m.qty - m.picked)}</td><td className="num text-muted">{pctOf(m.picked, m.qty)}%</td></tr>)}</tbody>
+                  <tfoot><tr><td>Total</td><td className="num">{nf(g.total)}</td><td className="num">{nf(g.picked)}</td><td className="num">{nf(g.total - g.picked)}</td><td className="num">{pctOf(g.picked, g.total)}%</td></tr></tfoot>
                 </table>
               </div>
             ))}
           </div>
-        )}
-        <p className="mb-0 mt-3 text-xs text-muted">PO yang dibatalkan tidak dihitung.</p>
+          <div className="flex min-w-0 flex-col gap-2">
+            <h3 className="m-0 text-lg font-extrabold text-blue-dark">Sell Out {product} <span className="text-sm font-bold text-brown">{shortRange}</span></h3>
+            {!hero ? (
+              <p className="m-0 text-sm text-muted">Belum ada penjualan {product} oleh promoter ini sejak {fmtDay(HEROES.start)}.</p>
+            ) : (
+              <>
+                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                  <span className="text-2xl font-extrabold text-blue-dark">{nf(hero.units)} unit</span>
+                  <span className="text-sm font-bold text-ink2">
+                    {hero.target ? `target ${nf(hero.target)} · ${pct(hero.pct)}` : 'target PC belum diisi'}
+                    {hero.unitRank ? ` · rank Top Unit ${hero.unitRank}` : ''}{hero.pctRank ? ` · rank Top % ${hero.pctRank}` : ''}
+                  </span>
+                  {hero.reward > 0 && <span className="rounded-full bg-blue px-2.5 py-0.5 text-xs font-extrabold text-white">Rp {nf(hero.reward)}</span>}
+                </div>
+                <table className="t compact">
+                  <thead><tr><th className="text-left">Tipe</th><th className="num">Unit</th><th className="num">Porsi</th></tr></thead>
+                  <tbody>{Object.entries(hero.models).sort((x, y) => compareModels(x[0], y[0])).map(([m, q]) => <tr key={m}><td className="font-bold">{m}</td><td className="num font-extrabold">{nf(q)}</td><td className="num text-muted">{pctOf(q, hero.units)}%</td></tr>)}</tbody>
+                  <tfoot><tr><td>Total</td><td className="num">{nf(hero.units)}</td><td className="num">100%</td></tr></tfoot>
+                </table>
+                {hero.units < HEROES.minUnits && <p className="m-0 text-xs font-semibold text-brown">Belum mencapai minimal {HEROES.minUnits} unit untuk Top 1–30.</p>}
+              </>
+            )}
+          </div>
+        </div>
+        <Info>PO yang dibatalkan tidak dihitung; pickup = PO yang sudah punya tanggal Pickup Time. Sell out = unit {product} (semua varian) yang di-scan promoter ini dalam periode {HEROES.name} {fmtDay(HEROES.start)} – {fmtDay(HEROES.end)}{heroes.lastDate ? `, data s/d ${fmtDay(heroes.lastDate)}` : ''}; unit demo dan scan sistem otomatis tidak dihitung.</Info>
       </Panel>
 
       <Panel id="promoter-monthly">
