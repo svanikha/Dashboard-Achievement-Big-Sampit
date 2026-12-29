@@ -1,6 +1,7 @@
 import 'server-only';
 import { unstable_cache } from 'next/cache';
 import { q } from './db';
+import { applyRenoSellOut, programPeriods } from './renoSwap';
 import { loadAreas, loadComparison, loadDashboard, loadMonthlyTrend, loadHeroes, loadHomeExtras, loadPcProduct, loadPromoterDetail, loadPromoters } from './data';
 
 /**
@@ -11,7 +12,7 @@ import { loadAreas, loadComparison, loadDashboard, loadMonthlyTrend, loadHeroes,
 export const DATA_TAG = 'dashboard-data';
 const opts = { tags: [DATA_TAG], revalidate: 300 };
 
-export const cachedDashboard = unstable_cache(loadDashboard, ['dashboard'], opts);
+export const cachedDashboardRaw = unstable_cache(loadDashboard, ['dashboard'], opts);
 export const cachedComparison = unstable_cache(loadComparison, ['comparison'], opts);
 export const cachedMonthlyTrend = unstable_cache(loadMonthlyTrend, ['monthly-trend'], opts);
 export const cachedAreas = unstable_cache((period: string) => loadAreas(period), ['areas'], opts);
@@ -20,4 +21,10 @@ export const cachedPromoterDetail = unstable_cache(loadPromoterDetail, ['promote
 export const cachedPcProduct = unstable_cache(loadPcProduct, ['pc-product'], opts);
 export const cachedHomeExtras = unstable_cache(loadHomeExtras, ['home-extras'], opts);
 export const cachedHeroes = unstable_cache(loadHeroes, ['heroes'], opts);
+
+/** Dashboard untuk halaman publik: KPI PO ditampilkan sebagai Sell Out BK Reno 17 (lihat renoSwap.ts). */
+export async function cachedDashboard(period?: string) {
+  const d = await cachedDashboardRaw(period);
+  return programPeriods().includes(d.period) ? applyRenoSellOut(d, await cachedHeroes()) : d;
+}
 export const cachedKpiNav = unstable_cache(() => q<{ code: string; name: string; source: string }>('select code, name, source from kpis where active order by sort, name'), ['kpi-nav'], opts);
