@@ -88,7 +88,7 @@ export function HeroesRanking({ d, data, part }: { d: Dashboard; data: HeroesDat
   const unitList = [...res].sort((a, b) => b.units - a.units || a.name.localeCompare(b.name, 'id'));
   // Urut: kandidat jalur persentase menurut rank, lalu pemenang jalur unit, lalu yang belum memenuhi minimal unit.
   const grp = (r: HeroResult) => (r.pctRank != null ? 0 : r.track === 'unit' ? 1 : 2);
-  const pctList = res.filter((r) => r.pct != null).sort((a, b) => grp(a) - grp(b) || (a.pctRank ?? 0) - (b.pctRank ?? 0) || b.pct! - a.pct! || b.units - a.units);
+  const pctList = res.filter((r) => r.pct != null && r.track !== 'unit').sort((a, b) => grp(a) - grp(b) || (a.pctRank ?? 0) - (b.pctRank ?? 0) || b.pct! - a.pct! || b.units - a.units);
   const types = (r: HeroResult) => Object.entries(r.models).sort((a, b) => compareModels(a[0], b[0])).map(([m, q]) => `${m} ${nf(q)}`).join(' · ');
   const who = (r: HeroResult) => {
     const a = area.get(r.areaId);
@@ -126,7 +126,7 @@ export function HeroesRanking({ d, data, part }: { d: Dashboard; data: HeroesDat
             <div><b className="text-blue-dark">Saat ini:</b> {nf(totalUnits)} unit oleh {res.length} PC · {winners.length} PC masuk hadiah · {rp(payout)} dari maks {rp(maxPayout)}</div>
           </div>
         </div>
-        <Info>Jalur Top Unit diisi lebih dulu (unit terbanyak). Jalur Top Persentase (unit ÷ target PC) diranking di antara PC yang belum menang di jalur unit, jadi satu PC hanya menerima satu hadiah; pemenang Top Unit tampil di bawah tabel persentase. Target PC diisi admin di Pengaturan.</Info>
+        <Info>Jalur Top Unit diisi lebih dulu (unit terbanyak). Jalur Top Persentase (unit ÷ target PC) diranking di antara PC yang belum menang di jalur unit, jadi satu PC hanya menerima satu hadiah; pemenang Top Unit tidak tampil di tabel Top Persentase dan tempatnya diisi PC berikutnya. Target PC diisi admin di Pengaturan.</Info>
       </Panel>
 
       {!started ? (
