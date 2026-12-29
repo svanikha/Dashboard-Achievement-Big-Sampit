@@ -2,6 +2,7 @@
 /* Semua perubahan data oleh admin. Setiap fungsi memeriksa login admin di server lebih dulu. */
 import { revalidatePath, updateTag } from 'next/cache';
 import { DATA_TAG } from '@/lib/cached';
+import { OLD_UPLOAD_PAGE, UPLOAD_PARSER } from '@/lib/uploadVersion';
 import { z } from 'zod';
 import { audit, hashPassword, requireAdmin } from '@/lib/auth';
 import { parseViewerList, VIEWER_TAG } from '@/lib/viewer';
@@ -37,8 +38,9 @@ const monthMeta = z.object({
 });
 
 /** Langkah 1: buat catatan upload (status "proses") per bulan. */
-export async function beginVerificationUpload(input: { fileName: string; mode: 'replace' | 'append'; months: z.infer<typeof monthMeta>[] }): Promise<Result & { ids?: Record<string, string> }> {
+export async function beginVerificationUpload(input: { fileName: string; mode: 'replace' | 'append'; months: z.infer<typeof monthMeta>[]; parser?: number }): Promise<Result & { ids?: Record<string, string> }> {
   const me = await requireAdmin();
+  if (input.parser !== UPLOAD_PARSER) return { error: OLD_UPLOAD_PAGE };
   const months = z.array(monthMeta).min(1).parse(input.months);
   const ids: Record<string, string> = {};
   for (const m of months) {
@@ -89,7 +91,7 @@ export async function appendPromoterDays(uploadId: string, rows: z.infer<typeof 
   return { ok: 'ok' };
 }
 
-const modelDay = z.object({ area_id: uuid, day: z.number().int().min(1).max(31), model: z.string().max(120), category: z.enum(['HP', 'IoT']), qty: z.number() });
+const modelDay = z.object({ area_id: uuid, day: z.number().int().min(1).max(31), model: z.string().max(120), category: z.enum(['HP', 'IoT']), qty: z.number(), value: z.number().default(0), priced: z.number().default(0) });
 
 /** Langkah 2c: penjualan harian per area per tipe (semua karyawan). */
 export async function appendModelDays(uploadId: string, rows: z.infer<typeof modelDay>[]): Promise<Result> {
@@ -99,9 +101,9 @@ export async function appendModelDays(uploadId: string, rows: z.infer<typeof mod
   const up = await q<{ period: string }>(`select period from uploads where id = $1 and status = 'proses'`, [id]);
   if (!up[0]) return { error: 'Upload tidak ditemukan atau sudah selesai.' };
   await q(
-    `insert into model_daily (upload_id, period, area_id, day, model, category, qty)
-     select $1, $2, * from unnest($3::uuid[], $4::int[], $5::text[], $6::text[], $7::numeric[])`,
-    [id, up[0].period, list.map((r) => r.area_id), list.map((r) => r.day), list.map((r) => r.model), list.map((r) => r.category), list.map((r) => r.qty)]);
+    `insert into model_daily (upload_id, period, area_id, day, model, category, qty, value, priced)
+     select $1, $2, * from unnest($3::uuid[], $4::int[], $5::text[], $6::text[], $7::numeric[], $8::numeric[], $9::numeric[])`,
+    [id, up[0].period, list.map((r) => r.area_id), list.map((r) => r.day), list.map((r) => r.model), list.map((r) => r.category), list.map((r) => r.qty), list.map((r) => r.value), list.map((r) => r.priced)]);
   return { ok: 'ok' };
 }
 
@@ -147,8 +149,9 @@ const rekapInput = z.object({
   }).optional(),
 });
 
-export async function saveRekap(input: z.infer<typeof rekapInput>): Promise<Result> {
+export async function saveRekap(input: z.infer<typeof rekapInput> & { parser?: number }): Promise<Result> {
   const me = await requireAdmin();
+  if (input.parser !== UPLOAD_PARSER) return { error: OLD_UPLOAD_PAGE };
   const v = rekapInput.parse(input);
   return run(async () => {
     const agg = new Map<string, { actual: number; target: number | null }>();

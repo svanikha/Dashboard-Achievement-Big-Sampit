@@ -6,7 +6,8 @@ import { TrendChart } from '@/components/TrendChart';
 import { Badge, Chip, Empty, Panel, PanelTitle } from '@/components/ui';
 import { daysInMonth, prevPeriod } from '@/lib/calc';
 import { isValidPeriod } from '@/lib/data';
-import { cachedAreas as loadAreas, cachedComparison as loadComparison, cachedMonthlyTrend as loadMonthlyTrend, cachedKpiNav } from '@/lib/cached';
+import { cachedAreas as loadAreas, cachedComparison as loadComparison, cachedMonthlyTrend as loadMonthlyTrend, cachedKpiNav, cachedMonthlySeries } from '@/lib/cached';
+import { SeriesTrend, ValueMvM, YearValue } from '@/components/MonthlyValue';
 import { jakartaToday, monthName, monthShort, monthShortYear } from '@/lib/format';
 import { isConfigured } from '@/lib/db';
 
@@ -29,7 +30,7 @@ export default async function BulananPage({ searchParams }: { searchParams: SP }
   const b = isValidPeriod(sp.banding) ? sp.banding : prevPeriod(a);
   const lastOf = (p: string) => (p === today.period ? trend.find((t) => t.period === p)?.lastDay ?? 0 : daysInMonth(p));
   const n = Math.min(lastOf(a), lastOf(b), daysInMonth(a), daysInMonth(b));
-  const cmp = await loadComparison(a, b, pick.areaIds, n);
+  const [cmp, ms] = await Promise.all([loadComparison(a, b, pick.areaIds, n), cachedMonthlySeries(pick.areaIds, { a, b, n })]);
   const areaNames = Object.fromEntries(areas.map((x) => [x.id, x.name]));
   const href = (q: { bulan?: string; banding?: string; trainer?: string; area?: string }) => {
     const p = new URLSearchParams({ bulan: q.bulan ?? a, banding: q.banding ?? b });
@@ -57,11 +58,13 @@ export default async function BulananPage({ searchParams }: { searchParams: SP }
           <div className="flex flex-wrap gap-6">
             {(['HP', 'IoT'] as const).map((cat) => (
               <Panel key={cat} className="flex-[1_1_520px]">
-                <PanelTitle title={`Tren ${cat} per bulan`} right={<span className="text-[13px] text-muted">titik biru = dipilih, cokelat = pembanding</span>} />
+                <PanelTitle title={`Tren unit ${cat} per bulan`} right={<span className="text-[13px] text-muted">titik biru = dipilih, cokelat = pembanding</span>} />
                 <TrendChart data={trend} cat={cat} selected={a} compare={b} />
               </Panel>
             ))}
           </div>
+          <YearValue months={ms.months} series={ms.series} selected={a} compare={b} current={today.period} />
+          <SeriesTrend months={ms.months} series={ms.series} current={today.period} />
           <div className="no-print flex flex-col gap-2.5 rounded-[22px] border border-line2 bg-white/85 px-4 py-4">
             <div className="flex flex-wrap items-center gap-2">
               <span className="w-[130px] text-[13px] font-bold text-blue-dark">Bulan dipilih</span>
@@ -77,6 +80,7 @@ export default async function BulananPage({ searchParams }: { searchParams: SP }
 
       <AreaPicker areas={areas} trainers={trainers} pick={pick} href={(q) => href({ trainer: q.trainer, area: q.area })} />
       <p className="m-0 text-[13px] text-muted">Membandingkan {monthShort(a)} tanggal 1–{n} dengan {monthShort(b)} tanggal 1–{n}. Bulan dengan jumlah hari berbeda memakai hari terakhir bulan yang lebih pendek.</p>
+      <ValueMvM a={a} b={b} n={n} dvd={ms.dvd} />
       <ComparisonDetail c={cmp} areaNames={areaNames} idPrefix="bulanan" />
     </PageShell>
   );
