@@ -2,6 +2,7 @@
 /* Semua perubahan data oleh admin. Setiap fungsi memeriksa login admin di server lebih dulu. */
 import { revalidatePath, updateTag } from 'next/cache';
 import { DATA_TAG } from '@/lib/cached';
+import { OLD_UPLOAD_PAGE, UPLOAD_PARSER } from '@/lib/uploadVersion';
 import { z } from 'zod';
 import { audit, hashPassword, requireAdmin } from '@/lib/auth';
 import { parseViewerList, VIEWER_TAG } from '@/lib/viewer';
@@ -37,8 +38,9 @@ const monthMeta = z.object({
 });
 
 /** Langkah 1: buat catatan upload (status "proses") per bulan. */
-export async function beginVerificationUpload(input: { fileName: string; mode: 'replace' | 'append'; months: z.infer<typeof monthMeta>[] }): Promise<Result & { ids?: Record<string, string> }> {
+export async function beginVerificationUpload(input: { fileName: string; mode: 'replace' | 'append'; months: z.infer<typeof monthMeta>[]; parser?: number }): Promise<Result & { ids?: Record<string, string> }> {
   const me = await requireAdmin();
+  if (input.parser !== UPLOAD_PARSER) return { error: OLD_UPLOAD_PAGE };
   const months = z.array(monthMeta).min(1).parse(input.months);
   const ids: Record<string, string> = {};
   for (const m of months) {
@@ -147,8 +149,9 @@ const rekapInput = z.object({
   }).optional(),
 });
 
-export async function saveRekap(input: z.infer<typeof rekapInput>): Promise<Result> {
+export async function saveRekap(input: z.infer<typeof rekapInput> & { parser?: number }): Promise<Result> {
   const me = await requireAdmin();
+  if (input.parser !== UPLOAD_PARSER) return { error: OLD_UPLOAD_PAGE };
   const v = rekapInput.parse(input);
   return run(async () => {
     const agg = new Map<string, { actual: number; target: number | null }>();

@@ -74,7 +74,7 @@ export default async function KpiPage({ params, searchParams }: { params: Promis
       {isSi && !si && (
         <Panel id="sellin-empty">
           <PanelTitle title="Riwayat Sell In" />
-          <Empty>Riwayat harian, bulanan, per area, per tipe dan per toko akan muncul di sini setelah admin meng-upload ulang file Sell In (Sales order details) di Admin → Upload. File yang di-upload sebelum fitur ini belum menyimpan riwayatnya.</Empty>
+          <Empty>Riwayat harian, bulanan, per area, per tipe dan per toko akan muncul di sini setelah admin meng-upload ulang file Sell In (Sales order details) di Admin → Upload. Buka atau refresh dulu halaman Upload (Ctrl+F5) supaya memakai cara hitung terbaru. File yang di-upload sebelum fitur ini belum menyimpan riwayatnya.</Empty>
         </Panel>
       )}
       {si && (

@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Panel, PanelTitle } from '@/components/ui';
 import { abortUpload, addAlias as addAliasAction, appendDailyRows, appendPromoterDays, appendModelDays, beginVerificationUpload, finishVerificationUpload, rollbackUpload, saveRekap as saveRekapAction } from '../actions';
+import { UPLOAD_PARSER } from '@/lib/uploadVersion';
 import { isKnownHeaders, isPreorder, isSellIn, isVerificationHeaders, parsePreorder, parseSellIn, preorderKey, parseRekap, parseVerification, type PreorderResult, type SellInResult, type AliasRef, type AreaRef, type RekapResult, type SeriesRule, type VerificationResult } from '@/lib/parse';
 import { fmtDateTime, fmtValue, monthName, monthShortYear, nf } from '@/lib/format';
 import { daysInMonth } from '@/lib/calc';
@@ -199,6 +200,7 @@ function Uploader(p: Props & { onAlias: (t: string, a: string) => Promise<void>;
     if (!loaded || !ver || months.length === 0) return;
     setBusy('Menyiapkan…');
     const begin = await beginVerificationUpload({
+      parser: UPLOAD_PARSER,
       fileName: loaded.file.name, mode,
       months: months.map((m) => ({
         period: m.period, lastDay: m.lastDay, hp: m.hp, iot: m.iot, rowCount: m.rows.length,
@@ -242,6 +244,7 @@ function Uploader(p: Props & { onAlias: (t: string, a: string) => Promise<void>;
     if (!loaded || !r || !kpiId) return;
     setBusy('Menyimpan…');
     const res = await saveRekapAction({
+      parser: UPLOAD_PARSER,
       period, kpiId, fileName: loaded.file.name, asOf, mode, saveTargets,
       rows: r.rows.filter((x) => x.area_id).map((x) => ({ area_id: x.area_id!, actual: x.actual, target: x.target })),
       people: 'people' in r ? r.people : undefined,
