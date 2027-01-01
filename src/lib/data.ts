@@ -77,6 +77,24 @@ export async function lastDayOf(period: string): Promise<{ lastDay: number; hasD
 export const PC_BUCKETS = ['0 unit', '< 5 unit', '< 10 unit', '11–15 unit', '16–29 unit', '30 unit up'];
 export const pcBucketOf = (u: number) => (u <= 0 ? 0 : u < 5 ? 1 : u <= 10 ? 2 : u <= 15 ? 3 : u <= 29 ? 4 : 5);
 
+
+/**
+ * Daftar PC bulan `$1`: PC yang tercatat bulan ini, ditambah PC bulan sebelumnya yang belum muncul bulan ini
+ * (belum jualan = 0 unit), kecuali nama di daftar "PC keluar" (Pengaturan, app_secrets pc_keluar).
+ * PC yang pindah area memakai area bulan ini. Kolom carried = bawaan bulan lalu.
+ */
+export const ROSTER_CTE = `
+with exk as (
+  select upper(trim(x)) as k from app_secrets a, regexp_split_to_table(a.value, E'[\\n,;]+') x
+   where a.key = 'pc_keluar' and trim(x) <> ''),
+cur as (select area_id, upper(trim(name)) as k, max(trim(name)) as name, max(store) as store from v_promoters where period = $1 group by 1, 2),
+prv as (select distinct on (upper(trim(name))) area_id, upper(trim(name)) as k, trim(name) as name, store from v_promoters
+         where period = to_char(to_date($1 || '-01', 'YYYY-MM-DD') - interval '1 month', 'YYYY-MM') order by upper(trim(name)), units + iot desc),
+roster as (
+  select area_id, k, name, store, false as carried from cur
+  union all
+  select area_id, k, name, store, true from prv where k not in (select k from cur) and k not in (select k from exk))`;
+
 function pcSummary(rows: { area_id: string; units: number }[]) {
   const pc: Record<string, number> = {};
   const pcBuckets: Record<string, number[]> = {};
@@ -101,7 +119,10 @@ export async function loadDashboard(requested?: string): Promise<Dashboard> {
     q<{ area_id: string; kpi_id: string; value: number }>('select area_id, kpi_id, value from actuals where period = $1', [period]),
     q<{ area_id: string; category: string; qty: number }>('select area_id, category, sum(qty) as qty from v_sales where period = $1 group by area_id, category', [period]),
     q1<{ created_at: Date; kind: string; file_name: string | null }>(`select created_at, kind, file_name from uploads where status = 'aktif' order by created_at desc limit 1`),
-    q<{ area_id: string; units: number }>('select area_id, sum(units) as units from v_promoters where period = $1 group by area_id, upper(name)', [period]),
+    q<{ area_id: string; units: number }>(`${ROSTER_CTE}
+      select r.area_id, coalesce(sum(p.units), 0)::float as units from roster r
+        left join v_promoters p on p.period = $1 and p.area_id = r.area_id and upper(trim(p.name)) = r.k
+       group by r.area_id, r.k`, [period]),
   ]);
   const kpis: KpiData[] = kpiRows.map((k) => ({ ...k, target: {}, actual: {} }));
   const byId = new Map(kpis.map((k) => [k.id, k]));
@@ -209,6 +230,13 @@ export async function loadPromoters(period: string, areaIds: string[]): Promise<
     for (const [s, v] of Object.entries(r.series ?? {})) p.series[s] = (p.series[s] || 0) + Number(v);
     if (!p.store) p.store = r.store;
     byKey.set(k, p);
+  }
+  // PC bulan lalu yang belum jualan bulan ini tetap masuk dengan 0 unit.
+  const carried = await q<{ area_id: string; name: string; store: string }>(
+    `${ROSTER_CTE} select area_id, name, store from roster where carried and area_id = any($2::uuid[])`, [period, areaIds]).catch(() => []);
+  for (const c of carried) {
+    const k = `${c.area_id}|${c.name.toUpperCase()}`;
+    if (!byKey.has(k)) byKey.set(k, { areaId: c.area_id, name: c.name, store: c.store ?? '', hp: 0, iot: 0, series: {}, value: 0, noPrice: 0 });
   }
   const perPc = new Map<string, Record<string, ModelSale>>();
   for (const m of models) {
@@ -397,7 +425,7 @@ export async function loadHomeExtras(period: string, areaIds: string[] | null = 
     q<{ period: string; day: number; category: string; qty: number }>(
       `select period, day, category, sum(qty)::float as qty from v_sales where period = any($1::text[]) and ($2::uuid[] is null or area_id = any($2::uuid[])) group by 1, 2, 3`, [[period, prev], areaIds]),
     q<{ area_id: string; name: string }>(
-      `select area_id, max(trim(name)) as name from v_promoters where period = $1 and ($2::uuid[] is null or area_id = any($2::uuid[])) group by area_id, upper(trim(name)) order by 2`, [period, areaIds]),
+      `${ROSTER_CTE} select area_id, name from roster where ($2::uuid[] is null or area_id = any($2::uuid[])) order by 2`, [period, areaIds]),
     q<{ area_id: string; day: number; k: string }>(
       `select distinct area_id, day, upper(trim(name)) as k from v_promoter_daily where period = $1 and qty > 0 and ($2::uuid[] is null or area_id = any($2::uuid[]))`, [period, areaIds]),
     lastDayOf(prev),
