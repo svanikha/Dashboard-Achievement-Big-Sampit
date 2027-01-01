@@ -122,6 +122,8 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
   const dayAll = (ids: string[]) => ids.reduce((t, a) => t + (areaDay[a]?.all ?? 0), 0);
   const dayPc = (ids: string[]) => ids.reduce((t, a) => t + (areaDay[a]?.pc ?? 0), 0);
   const totUnits = areaRows.reduce((t, r) => t + r.units, 0);
+  const share = (id: string) => { const all = dayAll([id]); return all ? dayPc([id]) / all : -1; };
+  const byContrib = [...areaRows].sort((x, y) => share(y.a.id) - share(x.a.id) || dayPc([y.a.id]) - dayPc([x.a.id]));
 
   /* ---------- Report per trainer ---------- */
   const tierRows = (ids: string[]) => {
@@ -170,9 +172,9 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
               </Sec>
             </div>
             <Sec n="4" className="col-span-2" title={`Per Area Sales · hari ini (${day} ${monthName(d.period)}) & bulan ini`}
-              note={`All Type hari ini = unit HP semua karyawan; by PC = unit HP yang di-scan PC; % PC = by PC ÷ All Type. Closing/nosell = PC yang menjual / tidak menjual apa pun hari itu. Unit & Unit/PC = unit HP PC bulan ini.`}>
+              note={`Urut dari % PC tertinggi. All Type hari ini = unit HP semua karyawan; by PC = unit HP yang di-scan PC; % PC = by PC ÷ All Type. Closing/nosell = PC yang menjual / tidak menjual apa pun hari itu. Unit & Unit/PC = unit HP PC bulan ini.`}>
               <T cols={[{ h: 'Area · Sales', left: true }, { h: 'PC' }, { h: 'Closing' }, { h: 'Nosell' }, { h: 'All Type hari ini' }, { h: 'By PC hari ini' }, { h: '% PC' }, { h: 'Unit PC bln ini' }, { h: 'Unit/PC' }]}
-                rows={areaRows.map((r) => [<span key="a">{r.a.name.toUpperCase()}<span className="block text-[11px] font-semibold text-muted">{r.a.salesName || '–'}</span></span>,
+                rows={byContrib.map((r) => [<span key="a">{r.a.name.toUpperCase()}<span className="block text-[11px] font-semibold text-muted">{r.a.salesName || '–'}</span></span>,
                   nf(r.pc), green(r.closing), red(r.nosell), nf(dayAll([r.a.id])), nf(dayPc([r.a.id])), p0(dayPc([r.a.id]), dayAll([r.a.id])), nf(r.units), r.pc ? nf(r.units / r.pc, 1) : '–'])}
                 total={['TOTAL', nf(totalPc), nf(closingToday(allIds)), nf(nosellToday(allIds)), nf(dayAll(allIds)), nf(dayPc(allIds)), p0(dayPc(allIds), dayAll(allIds)), nf(totUnits), totalPc ? nf(totUnits / totalPc, 1) : '–']} />
             </Sec>
