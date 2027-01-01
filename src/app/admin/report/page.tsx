@@ -18,36 +18,33 @@ const HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 
 /* ---------- Tampilan kartu laporan (lebar tetap, rapi saat jadi PNG) ---------- */
 
-// Tema langit malam (dari materi Reno17 Tahun Baru): navy, kobalt, biru langit, awan merah muda-ungu, bintang.
-const SKY = [
-  'radial-gradient(1.2px 1.2px at 6% 4%, #fff 60%, transparent 61%)',
-  'radial-gradient(1px 1px at 18% 2.5%, #fff 60%, transparent 61%)',
-  'radial-gradient(1.5px 1.5px at 33% 5%, #fff 60%, transparent 61%)',
-  'radial-gradient(1px 1px at 47% 1.8%, #dfe8ff 60%, transparent 61%)',
-  'radial-gradient(1.3px 1.3px at 61% 4.5%, #fff 60%, transparent 61%)',
-  'radial-gradient(1px 1px at 74% 2%, #fff 60%, transparent 61%)',
-  'radial-gradient(1.6px 1.6px at 86% 5.5%, #fff 60%, transparent 61%)',
-  'radial-gradient(1px 1px at 95% 2.8%, #dfe8ff 60%, transparent 61%)',
-  'radial-gradient(1px 1px at 55% 7%, #fff 60%, transparent 61%)',
-  'radial-gradient(1px 1px at 25% 7.5%, #fff 60%, transparent 61%)',
-  'radial-gradient(60% 18% at 100% 100%, rgba(236,200,240,.35), transparent 70%)',
-  'radial-gradient(55% 16% at 0% 100%, rgba(225,205,250,.30), transparent 70%)',
-  'radial-gradient(90% 40% at 50% 0%, rgba(80,130,255,.45), transparent 70%)',
-  'linear-gradient(180deg, #123AB8 0%, #0D2A93 40%, #0A1F74 75%, #081760 100%)',
-].join(', ');
+// Tema Tahun Kambing Api 2027: awan krem/emas muda, ornamen dari lembar aset Nikha (public/report).
+const BG = 'radial-gradient(70% 30% at 85% 0%, rgba(255,214,120,.45), transparent 70%), linear-gradient(180deg, #FFF9EA 0%, #FFF3D6 55%, #FCE8BC 100%)';
+/* eslint-disable @next/next/no-img-element */
+const Orn = ({ src, h, className = '' }: { src: string; h: number; className?: string }) => <img src={`/report/${src}.png`} alt="" style={{ height: h }} className={`pointer-events-none select-none ${className}`} />;
 
 function Card({ id, kicker, title, sub, children, foot, width }: { id: string; kicker: string; title: string; sub: string; children: ReactNode; foot: string; width: number }) {
   return (
     <div className="flex flex-col gap-2">
       <div className="overflow-x-auto pb-1">
-      <div id={id} style={{ width, background: SKY }} className="overflow-hidden rounded-2xl text-[13px] text-ink">
-        <div className="px-6 pb-3 pt-5 text-white">
-          <div className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#BFD4FF]">{kicker}</div>
-          <div className="text-[26px] font-extrabold leading-tight [text-shadow:0_0_18px_rgba(150,190,255,.55)]">{title}</div>
-          <div className="text-[13px] text-[#DCE7FF]">{sub}</div>
+      <div id={id} style={{ width, background: BG }} className="relative overflow-hidden rounded-2xl border-2 border-[#EFC46A] text-[13px] text-ink">
+        <Orn src="cloud2" h={70} className="absolute left-[38%] top-2 opacity-40" />
+        <div className="relative flex items-center gap-4 px-6 pb-2 pt-4">
+          <div className="min-w-0 flex-1">
+            <div className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#C2740A]">{kicker}</div>
+            <div className="text-[26px] font-extrabold leading-tight text-[#7A3300]">{title}</div>
+            <div className="text-[13px] font-semibold text-[#8A5A1A]">{sub}</div>
+          </div>
+          <Orn src="sparkle" h={34} className="-mr-2 self-start" />
+          <Orn src="y2027" h={62} />
+          <Orn src="tagline" h={74} />
+          <Orn src="ollie" h={124} className="-mb-2" />
         </div>
-        <div className="px-4 pb-3">{children}</div>
-        <div className="px-6 pb-4 pt-1 text-[11px] text-[#BFD0F5]">{foot}</div>
+        <div className="relative px-4 pb-2">{children}</div>
+        <div className="relative flex items-end justify-between gap-3 px-6 pb-2">
+          <div className="pb-1 text-[11px] font-semibold text-[#8A5A1A]">{foot}</div>
+          <div className="flex items-end gap-1"><Orn src="cloud3" h={30} /><Orn src="cloud1" h={38} /><Orn src="cloud2" h={34} /></div>
+        </div>
       </div>
       </div>
       <div className="no-print flex justify-start"><ExportButton target={id} filename={id} /></div>
@@ -57,10 +54,10 @@ function Card({ id, kicker, title, sub, children, foot, width }: { id: string; k
 
 function Sec({ n, title, children, note, className = '' }: { n: string; title: string; children: ReactNode; note?: ReactNode; className?: string }) {
   return (
-    <section className={`flex flex-col overflow-hidden rounded-xl border border-[#9FBBF2] bg-white shadow-[0_6px_22px_rgba(8,20,90,.35)] ${className}`}>
-      <h3 className="m-0 bg-gradient-to-r from-[#0F2A8C] via-[#1E4FD8] to-[#3D7BF5] px-3 py-2 text-center text-[13px] font-extrabold uppercase tracking-wide text-white">{n}. {title}</h3>
+    <section className={`flex flex-col overflow-hidden rounded-xl border border-[#EDC46B] bg-white shadow-[0_4px_14px_rgba(190,120,20,.18)] ${className}`}>
+      <h3 className="m-0 bg-gradient-to-r from-[#FAD46A] via-[#F4B640] to-[#EC9A26] px-3 py-2 text-center text-[13px] font-extrabold uppercase tracking-wide text-[#4A1800]">{n}. {title}</h3>
       <div className="flex flex-1 flex-col [&>table]:h-full">{children}</div>
-      {note && <p className="m-0 border-t border-[#E3EAF7] bg-[#F7F9FF] px-3 py-1.5 text-[11px] leading-snug text-muted">{note}</p>}
+      {note && <p className="m-0 border-t border-[#F5E3B8] bg-[#FFFBF0] px-3 py-1.5 text-[11px] leading-snug text-muted">{note}</p>}
     </section>
   );
 }
@@ -69,10 +66,10 @@ type Col = { h: string; left?: boolean };
 function T({ cols, rows, total }: { cols: Col[]; rows: ReactNode[][]; total?: ReactNode[] }) {
   return (
     <table className="w-full border-collapse text-[12.5px]">
-      <thead><tr className="bg-[#E6EEFF]">{cols.map((c, i) => <th key={i} className={`px-2 py-1.5 font-bold text-[#123397] ${c.left ? 'text-left' : 'text-center'}`}>{c.h}</th>)}</tr></thead>
+      <thead><tr className="bg-[#FFF3D1]">{cols.map((c, i) => <th key={i} className={`px-2 py-1.5 font-bold text-[#8A4500] ${c.left ? 'text-left' : 'text-center'}`}>{c.h}</th>)}</tr></thead>
       <tbody>
-        {rows.map((r, i) => <tr key={i} className="border-t border-[#EEF2F9]">{r.map((v, j) => <td key={j} className={`px-2 py-1.5 ${cols[j]?.left ? 'text-left font-bold' : 'text-center tabular-nums'}`}>{v}</td>)}</tr>)}
-        {total && <tr className="border-t-2 border-[#9FBBF2] bg-[#E6EEFF] font-extrabold text-[#0B1F6E]">{total.map((v, j) => <td key={j} className={`px-2 py-1.5 ${cols[j]?.left ? 'text-left' : 'text-center tabular-nums'}`}>{v}</td>)}</tr>}
+        {rows.map((r, i) => <tr key={i} className="border-t border-[#F6EBD0]">{r.map((v, j) => <td key={j} className={`px-2 py-1.5 ${cols[j]?.left ? 'text-left font-bold' : 'text-center tabular-nums'}`}>{v}</td>)}</tr>)}
+        {total && <tr className="border-t-2 border-[#EDC46B] bg-[#FFF3D1] font-extrabold text-[#5A2600]">{total.map((v, j) => <td key={j} className={`px-2 py-1.5 ${cols[j]?.left ? 'text-left' : 'text-center tabular-nums'}`}>{v}</td>)}</tr>}
       </tbody>
     </table>
   );
@@ -200,7 +197,7 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
           <div className="mt-3">
             <Sec n="5" title="Coverage Value PC (Coverage Sell-Out PC)" note={allHasValue ? 'Angka = jumlah PC di kelompok value itu saat ini (ACV). EST = bila penjualan berlanjut dengan laju yang sama sampai akhir bulan. Value = harga Highest Retail di file.' : 'Value PC belum ada: upload ulang file REPORT HARIAN supaya harga per unit tersimpan.'}>
               <T cols={[{ h: 'Kelompok value', left: true }, ...trainers.map((t) => ({ h: t.name })), { h: 'Total ACV' }, { h: '%' }, { h: 'Total EST' }, { h: '%' }]}
-                rows={allTiers.map((x, i) => [<span key="l" className={x.warn ? 'text-[#D64545]' : 'text-blue-dark'}>{x.label}</span>, ...trainerTiers.map((tt) => nf(tt[i].acv)), <b key="a">{nf(x.acv)}</b>, p0(x.acv, x.n), nf(x.est), p0(x.est, x.n)])}
+                rows={allTiers.map((x, i) => [<span key="l" className={x.warn ? 'text-[#D64545]' : 'text-[#8A4500]'}>{x.label}</span>, ...trainerTiers.map((tt) => nf(tt[i].acv)), <b key="a">{nf(x.acv)}</b>, p0(x.acv, x.n), nf(x.est), p0(x.est, x.n)])}
                 total={['TOTAL PC', ...trainers.map((t) => nf(pcsIn(t.areaIds).length)), nf(allTiers[0]?.n ?? 0), '', '', '']} />
             </Sec>
           </div>
@@ -231,7 +228,7 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
                 </div>
                 <Sec n="3" title="Coverage Sell-Out PC" note={hasValue ? 'ACV = jumlah PC di kelompok itu saat ini; EST = bila penjualan berlanjut dengan laju yang sama sampai akhir bulan. Value = harga Highest Retail di file.' : 'Value PC belum ada: upload ulang file REPORT HARIAN supaya harga per unit tersimpan.'}>
                   <T cols={[{ h: 'Kelompok value', left: true }, { h: 'Total PC' }, { h: 'ACV' }, { h: '%' }, { h: 'EST' }, { h: '%' }]}
-                    rows={tiers.map((x) => [<span key="l" className={x.warn ? 'text-[#D64545]' : 'text-blue-dark'}>{x.label}</span>, nf(x.n), nf(x.acv), p0(x.acv, x.n), nf(x.est), p0(x.est, x.n)])} />
+                    rows={tiers.map((x) => [<span key="l" className={x.warn ? 'text-[#D64545]' : 'text-[#8A4500]'}>{x.label}</span>, nf(x.n), nf(x.acv), p0(x.acv, x.n), nf(x.est), p0(x.est, x.n)])} />
                 </Sec>
               </div>
             </Card>
