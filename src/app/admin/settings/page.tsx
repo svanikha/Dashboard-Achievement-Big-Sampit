@@ -1,5 +1,6 @@
 import { q, q1 } from '@/lib/db';
-import { loadSettings } from '@/lib/data';
+import { loadSettings, ROSTER_CTE } from '@/lib/data';
+import { PcKeluar } from './PcKeluar';
 import { SettingsForm } from './SettingsForm';
 import { ViewerAccess } from './ViewerAccess';
 import { extraViewers } from '@/lib/viewer';
@@ -23,6 +24,11 @@ export default async function SettingsPage() {
     q<{ model: string; category: string }>(`select model, min(category) as category from v_promoter_daily
       where period >= to_char(now() - interval '2 months', 'YYYY-MM') and model <> '' group by 1`).catch(() => []),
   ]);
+  const latest = (await q1<{ p: string | null }>(`select max(period) as p from v_promoters`).catch(() => null))?.p ?? null;
+  const [pk, carried] = await Promise.all([
+    q1<{ value: string }>(`select value from app_secrets where key = 'pc_keluar'`).catch(() => null),
+    latest ? q<{ name: string }>(`${ROSTER_CTE} select name from roster where carried order by 1`, [latest]).catch(() => []) : Promise.resolve([]),
+  ]);
   // Prefill harga: baris tersimpan + tipe yang terjual 2 bulan terakhir tapi belum ada di daftar.
   const saved = mp?.value ?? '';
   const priced = parsePrices(saved);
@@ -37,6 +43,7 @@ export default async function SettingsPage() {
       <ViewerAccess extra={extra} active={!!secret} updatedAt={secret ? String(secret.updated_at) : null} logins={logins.map((l) => ({ name: l.name, at: String(new Date(l.at).toISOString()) }))} />
       <HeroesTargets initial={at?.value ?? areaDefault} title={AREA_PROGRAM.title} period={`${AREA_PROGRAM.start} s/d ${AREA_PROGRAM.end}`} kind="area" />
       <HeroesTargets initial={ht?.value ?? ''} title={HEROES.name} period={`${HEROES.start} s/d ${HEROES.end}`} />
+      <PcKeluar initial={pk?.value ?? ''} carried={carried.map((c) => c.name)} period={latest ?? '-'} />
       <ModelPrices initial={priceText} missing={missing} />
       <SettingsForm s={s} />
     </div>

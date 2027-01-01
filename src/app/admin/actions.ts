@@ -419,6 +419,17 @@ export async function setHeroesTargets(text: string, kind: 'pc' | 'area' = 'pc')
   return { ok: n ? `Target ${n} PC tersimpan. Ranking persentase sudah diperbarui.` : 'Target dikosongkan.' };
 }
 
+/** Daftar PC yang sudah keluar: tidak lagi dibawa dari bulan lalu sebagai PC 0 unit. */
+export async function setPcKeluar(text: string): Promise<Result> {
+  const me = await requireAdmin();
+  const list = [...new Set(String(text ?? '').split(/[\n,;]+/).map((x) => x.trim()).filter(Boolean))].slice(0, 2000);
+  if (list.length) await q(`insert into app_secrets (key, value) values ('pc_keluar', $1) on conflict (key) do update set value = excluded.value, updated_at = now()`, [list.join('\n')]);
+  else await q(`delete from app_secrets where key = 'pc_keluar'`);
+  await audit(me, 'atur daftar PC keluar', `${list.length} nama`);
+  updateTag(DATA_TAG);
+  return { ok: list.length ? `${list.length} nama PC keluar tersimpan. Mereka tidak lagi dihitung sebagai PC bulan ini.` : 'Daftar PC keluar dikosongkan.' };
+}
+
 /** Harga per tipe (Value PC), disimpan apa adanya; baris tanpa harga diabaikan saat dihitung. */
 export async function setModelPrices(text: string): Promise<Result> {
   const me = await requireAdmin();
