@@ -517,3 +517,13 @@ export async function loadMonthlySeries(areaIds: string[], cmp: { a: string; b: 
   }
   return { series, months: [...map.values()].sort((x, y) => x.period.localeCompare(y.period)), dvd };
 }
+
+/** Unit HP satu produk (mis. Reno17) per area sebulan, semua karyawan setelah pengecualian. */
+export async function loadProductAreaQty(period: string, product: string): Promise<Record<string, number>> {
+  const key = String(product ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (!key) return {};
+  const rows = await q<{ area_id: string; qty: number }>(
+    `select area_id, sum(qty)::float as qty from v_model_daily where period = $1 and category = 'HP'
+       and regexp_replace(upper(model), '[^A-Z0-9]', '', 'g') like $2 group by 1`, [period, `${key}%`]);
+  return Object.fromEntries(rows.map((r) => [r.area_id, Number(r.qty)]));
+}

@@ -9,6 +9,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const p = await requireAdmin();
   const links = [
     { href: '/admin/upload', label: 'Upload Excel' },
+    { href: '/admin/report', label: 'Report PNG' },
     { href: '/admin/targets', label: 'Target' },
     { href: '/admin/master', label: 'Area & Sales' },
     { href: '/admin/kpi', label: 'KPI & Seri' },
