@@ -30,14 +30,14 @@ export function fmtDateTime(iso: string | Date): string {
   return new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
 }
 
-/* Warna sel Ach: biru tua (tertinggi) -> biru muda -> krem (terendah), seperti rekap Excel. */
-const STOPS = [[35, 80, 181], [176, 203, 245], [243, 221, 190]];
+/* Warna sel Ach: emas tua (tertinggi) -> emas muda -> krem (terendah). */
+const STOPS = [[176, 92, 8], [246, 205, 110], [252, 242, 222]];
 export function rankColor(i: number, n: number): { bg: string; fg: string } {
   const t = n > 1 ? i / (n - 1) : 0;
   const [a, b, f] = t < 0.5 ? [STOPS[0], STOPS[1], t * 2] : [STOPS[1], STOPS[2], (t - 0.5) * 2];
   const c = a.map((v, k) => Math.round(v + (b[k] - v) * f));
   const lum = c.map((v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); });
   const L = 0.2126 * lum[0] + 0.7152 * lum[1] + 0.0722 * lum[2];
-  return { bg: `rgb(${c.join(',')})`, fg: L < 0.2 ? '#FFFFFF' : '#1E2A44' };
+  return { bg: `rgb(${c.join(',')})`, fg: L < 0.2 ? '#FFFFFF' : '#2E2416' };
 }
-export const estColor = (e: number | null) => (e == null ? '#8A93A6' : e >= 1 ? '#2F63D1' : '#7B5B4A');
+export const estColor = (e: number | null) => (e == null ? '#8A93A6' : e >= 1 ? '#C9780A' : '#7B5B4A');

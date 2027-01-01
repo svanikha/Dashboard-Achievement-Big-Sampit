@@ -2,32 +2,32 @@
 
 @theme {
   --font-sans: var(--font-inter), system-ui, sans-serif;
-  --color-ink: #1E2A44;
-  --color-ink2: #3A4766;
-  --color-muted: #5A6785;
-  --color-blue: #2F63D1;
-  --color-blue-dark: #2350B5;
-  --color-blue-line: #4D7BE0;
-  --color-blue-soft: #A9C1EE;
-  --color-line: #E1E9F8;
-  --color-line2: #C9D8F4;
-  --color-tint: #F2F6FE;
+  --color-ink: #2E2416;
+  --color-ink2: #5A4630;
+  --color-muted: #7A6448;
+  --color-blue: #B5610B;
+  --color-blue-dark: #8A3F00;
+  --color-blue-line: #E9B44C;
+  --color-blue-soft: #F0D28A;
+  --color-line: #F5E6C4;
+  --color-line2: #EDD39C;
+  --color-tint: #FFF6DE;
   --color-brown: #7B5B4A;
   --color-brown-tint: #FBF4EE;
-  --color-grey: #6B7385;
+  --color-grey: #7D7160;
 }
 
 @layer base {
-  html { background: #D7E4FB; }
+  html { background: #FCEBC4; }
   body {
     margin: 0;
     min-height: 100vh;
-    background: linear-gradient(180deg, #E6EEFD 0%, #D7E4FB 100%);
+    background: radial-gradient(60% 40% at 90% 0%, rgba(255,210,110,.35), transparent 70%), linear-gradient(180deg, #FFF9EA 0%, #FFF1D2 50%, #FCE8BC 100%) fixed;
     color: var(--color-ink);
     font-family: var(--font-sans);
   }
   a { color: var(--color-blue-dark); }
-  a:hover { color: #173C8C; }
+  a:hover { color: #5E2A00; }
   a, button, select, input { transition: color .15s ease, background-color .15s ease, border-color .15s ease; }
   html { scroll-behavior: smooth; }
   @media (prefers-reduced-motion: reduce) {

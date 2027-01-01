@@ -60,13 +60,13 @@ export function SellInDaily({ id, label, cur, prev, lastDay, n, daily, prevDaily
       <div className="h-[250px] w-full">
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={rows} margin={{ top: 8, right: 8, left: m === 'value' ? 0 : -18, bottom: 0 }}>
-            <CartesianGrid stroke="#D9E3F5" vertical={false} />
-            <XAxis dataKey="day" tick={{ fontSize: 10, fill: '#3A4766' }} interval="preserveStartEnd" minTickGap={6} />
-            <YAxis tick={{ fontSize: 10, fill: '#5A6785' }} allowDecimals={false} tickFormatter={(v) => (m === 'value' ? short(Number(v)) : nf(Number(v)))} />
+            <CartesianGrid stroke="#F2E3C0" vertical={false} />
+            <XAxis dataKey="day" tick={{ fontSize: 10, fill: '#5A4630' }} interval="preserveStartEnd" minTickGap={6} />
+            <YAxis tick={{ fontSize: 10, fill: '#7A6448' }} allowDecimals={false} tickFormatter={(v) => (m === 'value' ? short(Number(v)) : nf(Number(v)))} />
             <Tooltip formatter={(v, name) => [fmt(Number(v), m), String(name)]} labelFormatter={(l) => `Tanggal ${l}`} />
             <Legend wrapperStyle={{ fontSize: 12 }} />
             <Line type="monotone" dataKey="prev" name={monthShort(prev)} stroke="#B9A394" strokeWidth={2} strokeDasharray="5 4" dot={false} connectNulls animationDuration={600} />
-            <Line type="monotone" dataKey="cur" name={monthShort(cur)} stroke="#2F63D1" strokeWidth={3} dot={{ r: 2.5 }} connectNulls={false} animationDuration={600} />
+            <Line type="monotone" dataKey="cur" name={monthShort(cur)} stroke="#C9780A" strokeWidth={3} dot={{ r: 2.5 }} connectNulls={false} animationDuration={600} />
           </LineChart>
         </ResponsiveContainer>
       </div>
@@ -86,12 +86,12 @@ export function SellInMonthly({ id, label, months, totals, cur, lastDay }: { id:
       <div className="h-[250px] w-full">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={rows} margin={{ top: 22, right: 8, left: m === 'value' ? 0 : -18, bottom: 0 }}>
-            <CartesianGrid stroke="#D9E3F5" vertical={false} />
-            <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#3A4766' }} />
-            <YAxis tick={{ fontSize: 10, fill: '#5A6785' }} allowDecimals={false} tickFormatter={(v) => (m === 'value' ? short(Number(v)) : nf(Number(v)))} />
+            <CartesianGrid stroke="#F2E3C0" vertical={false} />
+            <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#5A4630' }} />
+            <YAxis tick={{ fontSize: 10, fill: '#7A6448' }} allowDecimals={false} tickFormatter={(v) => (m === 'value' ? short(Number(v)) : nf(Number(v)))} />
             <Tooltip formatter={(v) => [fmt(Number(v), m), m === 'value' ? 'Value' : 'Unit']} />
-            <Bar dataKey="v" fill="#2F63D1" radius={[8, 8, 0, 0]} animationDuration={600}>
-              <LabelList dataKey="v" position="top" formatter={(v: unknown) => (m === 'value' ? short(Number(v)) : nf(Number(v)))} style={{ fontSize: 11, fontWeight: 700, fill: '#1E2A44' }} />
+            <Bar dataKey="v" fill="#C9780A" radius={[8, 8, 0, 0]} animationDuration={600}>
+              <LabelList dataKey="v" position="top" formatter={(v: unknown) => (m === 'value' ? short(Number(v)) : nf(Number(v)))} style={{ fontSize: 11, fontWeight: 700, fill: '#2E2416' }} />
             </Bar>
           </BarChart>
         </ResponsiveContainer>

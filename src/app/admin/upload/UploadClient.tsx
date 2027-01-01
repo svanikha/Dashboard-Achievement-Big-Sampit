@@ -266,7 +266,7 @@ function Uploader(p: Props & { onAlias: (t: string, a: string) => Promise<void>;
         onDrop={(e) => { e.preventDefault(); setDrag(false); onFile(e.dataTransfer.files[0]); }}
         className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-[22px] border-2 border-dashed px-4 py-10 text-center ${drag ? 'border-blue bg-tint' : 'border-blue-soft bg-white'}`}
       >
-        <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#2F63D1" strokeWidth="2" aria-hidden="true"><path d="M12 16V4m0 0l-5 5m5-5l5 5M4 20h16" /></svg>
+        <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#C9780A" strokeWidth="2" aria-hidden="true"><path d="M12 16V4m0 0l-5 5m5-5l5 5M4 20h16" /></svg>
         <span className="text-base font-extrabold text-blue-dark">{loaded ? loaded.file.name : 'Tarik file ke sini, atau klik untuk memilih'}</span>
         <span className="text-xs text-muted">Verification Data atau REPORT HARIAN (Sell Out) terbaca otomatis. File pre-order (Booking Order), Sales order IMEI (Sell In), dan rekap PO / Sell In (kolom Region, Sales, Target, Qty / Nilai) juga bisa.</span>
         <input type="file" accept=".xlsx,.xls,.csv" className="sr-only" onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />

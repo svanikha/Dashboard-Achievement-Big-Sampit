@@ -3,14 +3,10 @@ import type { ReactNode } from 'react';
 import { estColor, pct } from '@/lib/format';
 import { LinkPending } from './LinkPending';
 
+/* eslint-disable @next/next/no-img-element */
+/** Logo: Ollie (maskot Tahun Kambing Api 2027). */
 export function CatLogo({ size = 44 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 44 44" aria-hidden="true">
-      <path d="M8 16 L8 4 L18 11 L26 11 L36 4 L36 16 C40 20 40 34 34 38 C28 42 16 42 10 38 C4 34 4 20 8 16 Z" fill="#2F63D1" />
-      <circle cx="16" cy="25" r="2.6" fill="#fff" />
-      <circle cx="28" cy="25" r="2.6" fill="#fff" />
-    </svg>
-  );
+  return <img src="/report/ollie.png" alt="" aria-hidden="true" style={{ height: size + 10 }} className="w-auto" />;
 }
 
 export function Brand() {
@@ -31,7 +27,7 @@ export function Panel({ children, className = '', id, ears = true }: { children:
     <section id={id} className={`relative min-w-0 rounded-[22px] border-2 border-blue-line bg-white/95 p-3.5 sm:rounded-[26px] sm:p-6 ${className}`}>
       {ears && (
         <svg width="56" height="16" viewBox="0 0 56 16" aria-hidden="true" className="absolute left-10 -top-[14px]">
-          <path d="M2 16 L10 2 L18 16 Z M38 16 L46 2 L54 16 Z" fill="#4D7BE0" />
+          <path d="M2 16 L10 2 L18 16 Z M38 16 L46 2 L54 16 Z" fill="#E9B44C" />
         </svg>
       )}
       {children}

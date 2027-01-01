@@ -48,7 +48,7 @@ export function TopProgress() {
   return (
     <div aria-hidden="true" className="no-print pointer-events-none fixed inset-x-0 top-0 z-50 h-[3px]">
       <div
-        className="h-full rounded-r-full bg-blue shadow-[0_0_8px_#2F63D1] transition-[width,opacity] duration-200 ease-out"
+        className="h-full rounded-r-full bg-blue shadow-[0_0_8px_#C9780A] transition-[width,opacity] duration-200 ease-out"
         style={{ width: `${w}%`, opacity: visible ? 1 : 0 }}
       />
     </div>

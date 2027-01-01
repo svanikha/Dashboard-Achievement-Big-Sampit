@@ -7,13 +7,13 @@ import { growthText, monthShort, nf } from '@/lib/format';
 import { Panel } from './ui';
 import { ExportButton } from './ExportButton';
 
-const CUR = '#2F63D1';
+const CUR = '#C9780A';
 const PREV = '#7B5B4A';
 const PALETTE: Record<string, { bg: string; fg: string }[]> = {
-  HP: [{ bg: '#1F4FB8', fg: '#fff' }, { bg: '#6E96E8', fg: '#0F1F44' }, { bg: '#BFD2F7', fg: '#1E2A44' }, { bg: '#93B3F0', fg: '#1E2A44' }],
-  IoT: [{ bg: '#6A4B3B', fg: '#fff' }, { bg: '#B08A72', fg: '#1E2A44' }, { bg: '#E5D3C6', fg: '#1E2A44' }, { bg: '#CDB4A3', fg: '#1E2A44' }],
+  HP: [{ bg: '#A8520A', fg: '#fff' }, { bg: '#E0A030', fg: '#3B2410' }, { bg: '#F6DDA0', fg: '#2E2416' }, { bg: '#F0C46A', fg: '#2E2416' }],
+  IoT: [{ bg: '#6A4B3B', fg: '#fff' }, { bg: '#B08A72', fg: '#2E2416' }, { bg: '#E5D3C6', fg: '#2E2416' }, { bg: '#CDB4A3', fg: '#2E2416' }],
 };
-const gColor = (g: number | null) => (g == null ? '#5A6785' : g >= 0 ? '#2350B5' : '#7B5B4A');
+const gColor = (g: number | null) => (g == null ? '#7A6448' : g >= 0 ? '#8A3F00' : '#7B5B4A');
 
 const btn = 'self-start min-h-11 rounded-full border-2 border-blue-line bg-white px-[18px] text-sm font-bold text-blue-dark cursor-pointer';
 
@@ -79,19 +79,19 @@ export function ComparisonDetail({ c, areaNames, idPrefix = 'cmp', only }: { c: 
                 <ResponsiveContainer width="100%" height="100%">
                   {mode === 'day' ? (
                     <LineChart data={dayData} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
-                      <CartesianGrid stroke="#D9E3F5" vertical={false} />
+                      <CartesianGrid stroke="#F2E3C0" vertical={false} />
                       <ReferenceArea x1={1} x2={Math.max(1, c.n)} fill="#EEF3FD" fillOpacity={1} />
-                      <XAxis dataKey="d" tick={{ fontSize: 11, fill: '#3A4766' }} interval="preserveStartEnd" />
-                      <YAxis tick={{ fontSize: 11, fill: '#5A6785' }} allowDecimals={false} />
+                      <XAxis dataKey="d" tick={{ fontSize: 11, fill: '#5A4630' }} interval="preserveStartEnd" />
+                      <YAxis tick={{ fontSize: 11, fill: '#7A6448' }} allowDecimals={false} />
                       <Tooltip labelFormatter={(d) => `Tanggal ${d}`} formatter={(v, name) => [nf(Number(v)), name === 'cur' ? curL : prevL]} />
                       <Line animationDuration={600} animationEasing="ease-out" type="monotone" dataKey="prev" stroke={PREV} strokeWidth={2.5} dot={false} connectNulls />
                       <Line animationDuration={600} animationEasing="ease-out" type="monotone" dataKey="cur" stroke={CUR} strokeWidth={3} dot={false} />
                     </LineChart>
                   ) : (
                     <BarChart data={weekData} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
-                      <CartesianGrid stroke="#D9E3F5" vertical={false} />
-                      <XAxis dataKey="w" tick={{ fontSize: 11, fill: '#3A4766' }} />
-                      <YAxis tick={{ fontSize: 11, fill: '#5A6785' }} allowDecimals={false} />
+                      <CartesianGrid stroke="#F2E3C0" vertical={false} />
+                      <XAxis dataKey="w" tick={{ fontSize: 11, fill: '#5A4630' }} />
+                      <YAxis tick={{ fontSize: 11, fill: '#7A6448' }} allowDecimals={false} />
                       <Tooltip formatter={(v, name) => [nf(Number(v)), name === 'cur' ? curL : prevL]} />
                       <Bar animationDuration={600} animationEasing="ease-out" dataKey="prev" fill={PREV} radius={[4, 4, 0, 0]} />
                       <Bar animationDuration={600} animationEasing="ease-out" dataKey="cur" fill={CUR} radius={[4, 4, 0, 0]} />
@@ -172,13 +172,13 @@ export function ComparisonDetail({ c, areaNames, idPrefix = 'cmp', only }: { c: 
         <div className="h-[280px] w-full">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={cats.flatMap((k) => k.perSeries).map((s) => ({ name: s.name.replace(' Series', ''), prev: s.prev, cur: s.cur, g: growthText(growth(s.cur, s.prev)) }))} margin={{ top: 22, right: 8, left: -18, bottom: 0 }}>
-              <CartesianGrid stroke="#D9E3F5" vertical={false} />
-              <XAxis dataKey="name" tick={{ fontSize: 12, fill: '#3A4766' }} />
-              <YAxis tick={{ fontSize: 11, fill: '#5A6785' }} allowDecimals={false} />
+              <CartesianGrid stroke="#F2E3C0" vertical={false} />
+              <XAxis dataKey="name" tick={{ fontSize: 12, fill: '#5A4630' }} />
+              <YAxis tick={{ fontSize: 11, fill: '#7A6448' }} allowDecimals={false} />
               <Tooltip formatter={(v, name) => [nf(Number(v)), name === 'cur' ? curL : prevL]} />
               <Legend formatter={(v) => (v === 'cur' ? `${curL} ${range}` : `${prevL} ${range}`)} />
               <Bar animationDuration={600} animationEasing="ease-out" dataKey="prev" fill={PREV} radius={[4, 4, 0, 0]} />
-              <Bar animationDuration={600} animationEasing="ease-out" dataKey="cur" fill={CUR} radius={[4, 4, 0, 0]}><LabelList dataKey="g" position="top" fontSize={11} fill="#2350B5" /></Bar>
+              <Bar animationDuration={600} animationEasing="ease-out" dataKey="cur" fill={CUR} radius={[4, 4, 0, 0]}><LabelList dataKey="g" position="top" fontSize={11} fill="#8A3F00" /></Bar>
             </BarChart>
           </ResponsiveContainer>
         </div>

@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { growth } from '@/lib/calc';
 import { growthText, monthShort, nf } from '@/lib/format';
 
-const gColor = (g: number | null) => (g == null ? '#5A6785' : g >= 0 ? '#2350B5' : '#7B5B4A');
+const gColor = (g: number | null) => (g == null ? '#7A6448' : g >= 0 ? '#8A3F00' : '#7B5B4A');
 
 /** Heatmap kalender penjualan promoter. Hijau = ada jualan HP/IoT, merah = nosell. Klik tanggal untuk Day vs Day. */
 export function PromoterCalendar({ period, prev, lastDay, prevLastDay, daily, prevDaily }: {
@@ -27,7 +27,7 @@ export function PromoterCalendar({ period, prev, lastDay, prevLastDay, daily, pr
           const tot = c.hp + c.iot;
           const nosell = !future && tot === 0;
           const a = 0.35 + 0.65 * (tot / maxQ);
-          const bg = future ? '#EEF1F7' : nosell ? '#D64545' : `rgba(31,153,92,${a.toFixed(2)})`;
+          const bg = future ? '#FBF3E0' : nosell ? '#D64545' : `rgba(31,153,92,${a.toFixed(2)})`;
           const fg = future ? '#9AA3B5' : nosell || a > 0.6 ? '#fff' : '#0F3D24';
           return (
             <button key={c.d} type="button" disabled={future} onClick={() => setSel(sel === c.d ? null : c.d)}
@@ -44,7 +44,7 @@ export function PromoterCalendar({ period, prev, lastDay, prevLastDay, daily, pr
       <div className="flex flex-wrap gap-3 text-xs text-ink2">
         <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-sm" style={{ background: 'rgb(31,153,92)' }} />Ada jualan (angka = HP+IoT)</span>
         <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-sm bg-[#D64545]" />Nosell</span>
-        <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-sm bg-[#EEF1F7]" />Belum ada data</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-sm bg-[#FBF3E0]" />Belum ada data</span>
       </div>
       {sel ? (() => {
         const has = sel <= prevDaily.length && sel <= prevLastDay;
