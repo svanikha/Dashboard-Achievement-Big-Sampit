@@ -1,0 +1,216 @@
+import Link from 'next/link';
+import type { ReactNode } from 'react';
+import { ExportButton } from '@/components/ExportButton';
+import { Info } from '@/components/ui';
+import { estActual, sumAreas } from '@/lib/calc';
+import { cachedDashboard, cachedDashboardRaw, cachedHomeExtras, cachedPcProduct, cachedProductAreaQty, cachedPromoters } from '@/lib/cached';
+import { isValidPeriod } from '@/lib/data';
+import { fmtValue, monthName, nf, pct } from '@/lib/format';
+import { HEROES } from '@/lib/heroes';
+import { isPoKpi, productOf } from '@/lib/nav';
+import { tgOf } from '@/lib/rankings';
+import { VALUE_TIERS, valueTier } from '@/lib/valueTiers';
+import type { KpiData } from '@/lib/types';
+
+export const dynamic = 'force-dynamic';
+
+const HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+
+/* ---------- Tampilan kartu laporan (lebar tetap, rapi saat jadi PNG) ---------- */
+
+function Card({ id, kicker, title, sub, children, foot }: { id: string; kicker: string; title: string; sub: string; children: ReactNode; foot: string }) {
+  return (
+    <div className="flex flex-col items-center gap-2">
+      <div id={id} className="w-full max-w-[640px] overflow-hidden rounded-2xl bg-[#EEF3FC] text-[13px] text-ink">
+        <div className="bg-[#2350B5] px-5 py-4 text-white">
+          <div className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/80">{kicker}</div>
+          <div className="text-[22px] font-extrabold leading-tight">{title}</div>
+          <div className="text-[13px] text-white/90">{sub}</div>
+        </div>
+        <div className="flex flex-col gap-3 p-3">{children}</div>
+        <div className="border-t border-[#D9E3F5] px-5 py-2.5 text-[11px] text-muted">{foot}</div>
+      </div>
+      <div className="no-print flex w-full max-w-[640px] justify-end"><ExportButton target={id} filename={id} /></div>
+    </div>
+  );
+}
+
+function Sec({ n, title, children, note }: { n: string; title: string; children: ReactNode; note?: ReactNode }) {
+  return (
+    <section className="overflow-hidden rounded-xl border border-[#C9D8F3] bg-white">
+      <h3 className="m-0 bg-[#4D7BE0] px-3 py-2 text-center text-[13px] font-extrabold uppercase tracking-wide text-white">{n}. {title}</h3>
+      {children}
+      {note && <p className="m-0 border-t border-[#E3EAF7] px-3 py-1.5 text-[11px] leading-snug text-muted">{note}</p>}
+    </section>
+  );
+}
+
+type Col = { h: string; left?: boolean };
+function T({ cols, rows, total }: { cols: Col[]; rows: ReactNode[][]; total?: ReactNode[] }) {
+  return (
+    <table className="w-full border-collapse text-[12.5px]">
+      <thead><tr className="bg-[#F3F6FC]">{cols.map((c, i) => <th key={i} className={`px-2 py-1.5 font-bold text-blue-dark ${c.left ? 'text-left' : 'text-center'}`}>{c.h}</th>)}</tr></thead>
+      <tbody>
+        {rows.map((r, i) => <tr key={i} className="border-t border-[#EEF2F9]">{r.map((v, j) => <td key={j} className={`px-2 py-1.5 ${cols[j]?.left ? 'text-left font-bold' : 'text-center tabular-nums'}`}>{v}</td>)}</tr>)}
+        {total && <tr className="border-t-2 border-[#C9D8F3] bg-[#F3F6FC] font-extrabold">{total.map((v, j) => <td key={j} className={`px-2 py-1.5 ${cols[j]?.left ? 'text-left' : 'text-center tabular-nums'}`}>{v}</td>)}</tr>}
+      </tbody>
+    </table>
+  );
+}
+
+const red = (v: number) => <span className={v > 0 ? 'font-bold text-[#D64545]' : 'text-muted'}>{nf(v)}</span>;
+const green = (v: number) => <span className={v > 0 ? 'font-bold text-[#1F9D55]' : 'text-muted'}>{nf(v)}</span>;
+const p0 = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : '–');
+
+/** Report PNG khusus admin: Laporan MT semua area dan report per trainer, dari data yang sudah di-upload. */
+export default async function ReportPage({ searchParams }: { searchParams: Promise<{ periode?: string }> }) {
+  const sp = await searchParams;
+  const d = await cachedDashboard(isValidPeriod(sp.periode) ? sp.periode : undefined);
+  const raw = await cachedDashboardRaw(d.period);
+  const allIds = d.areas.map((a) => a.id);
+  const poKpi = raw.kpis.find(isPoKpi) ?? null;
+  const product = poKpi ? productOf(poKpi) : HEROES.name.replace(/\s*Heroes$/, '');
+  const [ex, proms, pcp, prodQty] = await Promise.all([
+    cachedHomeExtras(d.period, null), cachedPromoters(d.period, allIds),
+    poKpi ? cachedPcProduct(d.period, product, poKpi.id) : Promise.resolve(null),
+    cachedProductAreaQty(d.period, product),
+  ]);
+
+  const day = ex.soLastDay || d.lastDay;
+  const [yy, mm] = d.period.split('-').map(Number);
+  const dateText = day ? `${HARI[new Date(yy, mm - 1, day).getDay()]}, ${day} ${monthName(d.period)}` : monthName(d.period);
+  const tg = d.timeGone;
+  const totalPc = allIds.reduce((s, a) => s + (d.pc[a] ?? 0), 0);
+  const nosellToday = (ids: string[]) => ids.reduce((s, a) => s + (day ? ex.nosell[a]?.[day - 1] ?? 0 : 0), 0);
+  const pcOf = (ids: string[]) => ids.reduce((s, a) => s + (d.pc[a] ?? 0), 0);
+  const closingToday = (ids: string[]) => pcOf(ids) - nosellToday(ids);
+  const pcsIn = (ids: string[]) => proms.rows.filter((r) => ids.includes(r.areaId));
+  const trainers = d.trainers.filter((t) => t.areaIds.length > 0);
+  type KRow = { target: number | null; actual: number; est: number; unit: string } | null;
+  const kpiRow = (k: KpiData | undefined, ids: string[]): KRow => {
+    if (!k) return null;
+    const s = sumAreas(ids, k.target, k.actual);
+    const est = estActual(s.actual, tgOf(d, k));
+    return { target: s.target, actual: s.actual, est, unit: k.unit };
+  };
+  const soHp = d.kpis.find((k) => k.source === 'so_hp');
+  const soIot = d.kpis.find((k) => k.source === 'so_iot');
+  const soBk = d.kpis.find((k) => k.swap);
+  const keyOf = (a: string, n: string) => `${a}|${n.trim().toUpperCase()}`;
+  const poBy = new Map((pcp?.po ?? []).map((r) => [keyOf(r.areaId, r.name), r]));
+  const bkBy = new Map((pcp?.sales ?? []).map((r) => [keyOf(r.areaId, r.name), r]));
+  const foot = `Dashboard OPPO Big Sampit · data Sell Out s/d ${day || '–'} ${monthName(d.period)}`;
+
+  /* ---------- Laporan MT semua area ---------- */
+  const mtRows = trainers.map((t) => {
+    const list = pcsIn(t.areaIds);
+    const po = list.map((r) => poBy.get(keyOf(r.areaId, r.name)));
+    const bk = list.map((r) => bkBy.get(keyOf(r.areaId, r.name))?.qty ?? 0);
+    return {
+      t, pc: pcOf(t.areaIds), closing: closingToday(t.areaIds), nosell: nosellToday(t.areaIds),
+      u0: list.filter((r) => r.hp <= 0).length, u5: list.filter((r) => r.hp > 0 && r.hp < 5).length, u10: list.filter((r) => r.hp >= 5 && r.hp < 10).length,
+      poQty: po.reduce((s, x) => s + (x?.qty ?? 0), 0), picked: po.reduce((s, x) => s + (x?.picked ?? 0), 0),
+      pcPo: po.filter((x) => (x?.qty ?? 0) > 0).length, bk: bk.reduce((s, x) => s + x, 0), pcBk: bk.filter((x) => x > 0).length, n: list.length,
+    };
+  });
+  const sum = (f: (r: (typeof mtRows)[number]) => number) => mtRows.reduce((s, r) => s + f(r), 0);
+  const areaRows = [...d.areas].map((a) => {
+    const list = pcsIn([a.id]);
+    const units = list.reduce((s, r) => s + r.hp, 0);
+    return { a, pc: d.pc[a.id] ?? 0, units, closing: closingToday([a.id]), nosell: nosellToday([a.id]) };
+  });
+  const prod = [...areaRows].sort((x, y) => (y.pc ? y.units / y.pc : 0) - (x.pc ? x.units / x.pc : 0));
+
+  /* ---------- Report per trainer ---------- */
+  const tierRows = (ids: string[]) => {
+    const list = pcsIn(ids);
+    const n = list.length;
+    const acv = (f: (v: number, u: number) => boolean, est: boolean) => list.filter((r) => (est ? f(r.value / tg, r.hp / tg) : f(r.value, r.hp))).length;
+    const rows = VALUE_TIERS.map((t) => ({ label: t.label, n, acv: acv((v, u) => valueTier(v, u) === t.tier, false), est: acv((v, u) => valueTier(v, u) === t.tier, true), warn: t.tier === 7 }));
+    rows.push({ label: 'Under 10 unit', n, acv: acv((_v, u) => u < 10, false), est: acv((_v, u) => u < 10, true), warn: true });
+    return rows;
+  };
+  const periodQ = (p: string) => `/admin/report?periode=${p}`;
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-2">
+        <h1 className="m-0 text-3xl font-extrabold tracking-tight text-blue-dark">Report PNG</h1>
+        <p className="m-0 text-ink2">Laporan siap kirim dari data yang sudah di-upload. Tekan <b>PNG</b> di bawah tiap laporan untuk menyimpannya sebagai gambar. Hanya admin yang bisa membuka halaman ini.</p>
+        <div className="flex flex-wrap gap-2">
+          {d.periods.slice(-6).map((p) => (
+            <Link key={p} href={periodQ(p)} className={`inline-flex min-h-9 items-center rounded-full border-2 border-blue-line px-3 text-[13px] font-bold no-underline ${p === d.period ? 'bg-blue text-white hover:text-white' : 'bg-white text-blue-dark'}`}>{monthName(p)}</Link>
+          ))}
+        </div>
+      </div>
+
+      <div className="grid items-start gap-8 xl:grid-cols-2">
+        <Card id={`report-mt-${d.period}`} kicker="Laporan MT · Semua Area" title="OPPO Big Sampit" sub={`${dateText} · Time Gone ${day}/${new Date(yy, mm, 0).getDate()} = ${pct(tg)} · ${nf(totalPc)} PC`} foot={foot}>
+          <Sec n="1" title="Rekap PC per Trainer (hari ini)" note={`Closing = PC yang menjual ≥1 unit pada ${day} ${monthName(d.period)}. Nosell = PC yang tidak menjual apa pun hari itu.`}>
+            <T cols={[{ h: 'Trainer', left: true }, { h: 'PC' }, { h: 'Closing' }, { h: 'Nosell' }]}
+              rows={mtRows.map((r) => [r.t.name, nf(r.pc), green(r.closing), red(r.nosell)])}
+              total={['TOTAL', nf(sum((r) => r.pc)), nf(sum((r) => r.closing)), nf(sum((r) => r.nosell))]} />
+          </Sec>
+          <Sec n="2" title="PC Nosell hari ini per Area Sales">
+            <T cols={[{ h: 'Area · Sales', left: true }, { h: 'PC' }, { h: 'PC nosell' }]}
+              rows={areaRows.map((r) => [<span key="a">{r.a.name.toUpperCase()}<span className="block text-[11px] font-semibold text-muted">{r.a.salesName || '–'}</span></span>, nf(r.pc), red(r.nosell)])}
+              total={['TOTAL', nf(totalPc), nf(nosellToday(allIds))]} />
+          </Sec>
+          <Sec n="3" title="Klasifikasi Unit PC bulan ini" note="Unit HP (All Type) yang di-scan PC bulan ini. < 5 unit = 1–4 unit; < 10 unit = 5–9 unit.">
+            <T cols={[{ h: 'Trainer', left: true }, { h: 'PC 0 unit' }, { h: 'PC < 5 unit' }, { h: 'PC < 10 unit' }]}
+              rows={mtRows.map((r) => [r.t.name, red(r.u0), red(r.u5), nf(r.u10)])}
+              total={['TOTAL', nf(sum((r) => r.u0)), nf(sum((r) => r.u5)), nf(sum((r) => r.u10))]} />
+          </Sec>
+          <Sec n="4" title="Produktivitas Area" note="Unit = HP yang di-scan PC bulan ini. Urut dari unit/PC tertinggi.">
+            <T cols={[{ h: 'Area', left: true }, { h: 'PC' }, { h: 'Unit' }, { h: 'Unit/PC' }, { h: 'Closing hari ini' }]}
+              rows={prod.map((r) => [r.a.name.toUpperCase(), nf(r.pc), nf(r.units), r.pc ? nf(r.units / r.pc, 1) : '–', `${r.closing}/${r.pc}`])}
+              total={['TOTAL', nf(totalPc), nf(areaRows.reduce((s, r) => s + r.units, 0)), totalPc ? nf(areaRows.reduce((s, r) => s + r.units, 0) / totalPc, 1) : '–', `${closingToday(allIds)}/${totalPc}`]} />
+          </Sec>
+          <Sec n="5" title={`Pencapaian ${product} (bulan ini)`} note={`PO & pickup dari file Booking Order${pcp && pcp.poPeriod !== d.period ? ` (${monthName(pcp.poPeriod)})` : ''}. Sell Out = unit ${product} yang di-scan PC bulan ini. PC closing/nosell = PC yang sudah/belum menjual ${product} bulan ini.`}>
+            <T cols={[{ h: 'Trainer', left: true }, { h: 'PO' }, { h: 'Pickup' }, { h: 'PC ada PO' }, { h: 'Sell Out' }, { h: 'PC closing' }, { h: 'PC nosell' }]}
+              rows={mtRows.map((r) => [r.t.name, nf(r.poQty), nf(r.picked), nf(r.pcPo), nf(r.bk), green(r.pcBk), red(r.n - r.pcBk)])}
+              total={['TOTAL', nf(sum((r) => r.poQty)), nf(sum((r) => r.picked)), nf(sum((r) => r.pcPo)), nf(sum((r) => r.bk)), nf(sum((r) => r.pcBk)), nf(sum((r) => r.n - r.pcBk))]} />
+          </Sec>
+        </Card>
+
+        <div className="flex flex-col gap-8">
+          {trainers.map((t) => {
+            const ids = t.areaIds;
+            const pics = d.areas.filter((a) => ids.includes(a.id)).map((a) => a.salesName).filter(Boolean);
+            const rows: { label: string; r: KRow; noEst?: boolean }[] = [
+              { label: 'ALL TYPE', r: kpiRow(soHp, ids) },
+              { label: `PO ${product.toUpperCase()}`, r: kpiRow(poKpi ?? undefined, ids), noEst: true },
+              { label: `SO ${product.toUpperCase()}`, r: soBk ? kpiRow(soBk, ids) : { target: null, actual: ids.reduce((s, a) => s + (prodQty[a] ?? 0), 0), est: estActual(ids.reduce((s, a) => s + (prodQty[a] ?? 0), 0), tg), unit: 'unit' } },
+              { label: 'IOT', r: kpiRow(soIot, ids) },
+            ];
+            const tiers = tierRows(ids);
+            const hasValue = pcsIn(ids).some((r) => r.value > 0);
+            return (
+              <Card key={t.id} id={`report-${t.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${d.period}`} kicker={`Report ${monthName(d.period)}`} title={t.name.toUpperCase()}
+                sub={`Tanggal ${day || '–'} · Time Gone ${pct(tg)} · PIC: ${pics.join(' / ') || '–'}`} foot={foot}>
+                <Sec n="1" title="PC Handle">
+                  <T cols={[{ h: 'Jenis PC', left: true }, { h: 'Jumlah' }]} rows={[['PC (Promoter)', nf(pcOf(ids))]]} />
+                </Sec>
+                <Sec n="2" title="Coverage Area PIC" note="EST = aktual ÷ Time Gone (perkiraan akhir bulan). PO tidak diberi EST karena periode PO sudah ditutup.">
+                  <T cols={[{ h: 'KPI', left: true }, { h: 'Target' }, { h: 'ACV' }, { h: '%' }, { h: 'EST' }, { h: '%' }]}
+                    rows={rows.filter((x) => x.r).map(({ label, r, noEst }) => [label, r!.target ? fmtValue(r!.target, r!.unit) : '–', fmtValue(r!.actual, r!.unit), r!.target ? p0(r!.actual, r!.target) : '–', noEst ? '–' : fmtValue(r!.est, r!.unit), !noEst && r!.target ? p0(r!.est, r!.target) : '–'])} />
+                </Sec>
+                <Sec n="3" title="Coverage Sell-Out PC" note={hasValue ? 'ACV = jumlah PC di kelompok itu saat ini; EST = bila penjualan berlanjut dengan laju yang sama sampai akhir bulan. Value = harga Highest Retail di file.' : 'Value PC belum ada: upload ulang file REPORT HARIAN supaya harga per unit tersimpan.'}>
+                  <T cols={[{ h: 'Kelompok value', left: true }, { h: 'Total PC' }, { h: 'ACV' }, { h: '%' }, { h: 'EST' }, { h: '%' }]}
+                    rows={tiers.map((x) => [<span key="l" className={x.warn ? 'text-[#D64545]' : 'text-blue-dark'}>{x.label}</span>, nf(x.n), nf(x.acv), p0(x.acv, x.n), nf(x.est), p0(x.est, x.n)])} />
+                </Sec>
+              </Card>
+            );
+          })}
+        </div>
+      </div>
+
+      <Info label="Belum bisa diisi dari data upload">
+        Beberapa bagian di contoh laporan belum ada datanya di file yang di-upload, jadi tidak ditampilkan:
+        PC masuk / offday / izin / sakit dan keaktifan laporan PC (absensi dan aplikasi laporan harian),
+        MS Allbrand (penjualan merek lain), jenis PC Tradi / NKA-SBS / FL-Owner, serta target dan aktual 6JT UP.
+        Bagian ini bisa ditambahkan kalau ada file atau daftar sumbernya.
+      </Info>
+    </div>
+  );
+}
