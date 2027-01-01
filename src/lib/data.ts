@@ -527,3 +527,16 @@ export async function loadProductAreaQty(period: string, product: string): Promi
        and regexp_replace(upper(model), '[^A-Z0-9]', '', 'g') like $2 group by 1`, [period, `${key}%`]);
   return Object.fromEntries(rows.map((r) => [r.area_id, Number(r.qty)]));
 }
+
+/** Unit HP (All Type) per area pada satu tanggal: semua karyawan (setelah pengecualian) dan yang di-scan PC. */
+export async function loadAreaDay(period: string, day: number): Promise<Record<string, { all: number; pc: number }>> {
+  if (!day) return {};
+  const [all, pc] = await Promise.all([
+    q<{ area_id: string; qty: number }>(`select area_id, sum(qty)::float as qty from v_sales where period = $1 and day = $2 and category = 'HP' group by 1`, [period, day]),
+    q<{ area_id: string; qty: number }>(`select area_id, sum(qty)::float as qty from v_promoter_daily where period = $1 and day = $2 and category = 'HP' group by 1`, [period, day]),
+  ]);
+  const out: Record<string, { all: number; pc: number }> = {};
+  for (const r of all) (out[r.area_id] ??= { all: 0, pc: 0 }).all += Number(r.qty);
+  for (const r of pc) (out[r.area_id] ??= { all: 0, pc: 0 }).pc += Number(r.qty);
+  return out;
+}

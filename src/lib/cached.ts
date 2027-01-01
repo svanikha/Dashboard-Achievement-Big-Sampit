@@ -2,7 +2,7 @@ import 'server-only';
 import { unstable_cache } from 'next/cache';
 import { q } from './db';
 import { applyRenoSellOut, programPeriods } from './renoSwap';
-import { loadAreas, loadComparison, loadDashboard, loadMonthlyTrend, loadHeroes, loadHomeExtras, loadPcProduct, loadPromoterDetail, loadPromoters, loadSellIn, loadMonthlySeries, loadProductAreaQty } from './data';
+import { loadAreas, loadComparison, loadDashboard, loadMonthlyTrend, loadHeroes, loadHomeExtras, loadPcProduct, loadPromoterDetail, loadPromoters, loadSellIn, loadMonthlySeries, loadProductAreaQty, loadAreaDay } from './data';
 
 /**
  * Data halaman publik disimpan di cache Vercel supaya pindah periode/KPI/area terasa instan
@@ -23,6 +23,7 @@ export const cachedHomeExtras = unstable_cache(loadHomeExtras, ['home-extras'], 
 export const cachedHeroes = unstable_cache(loadHeroes, ['heroes'], opts);
 export const cachedSellIn = unstable_cache(loadSellIn, ['sellin'], opts);
 export const cachedProductAreaQty = unstable_cache(loadProductAreaQty, ['product-area-qty'], opts);
+export const cachedAreaDay = unstable_cache(loadAreaDay, ['area-day'], opts);
 export const cachedMonthlySeries = unstable_cache(loadMonthlySeries, ['monthly-series'], opts);
 
 /** Dashboard untuk halaman publik: KPI PO ditampilkan sebagai Sell Out BK Reno 17 (lihat renoSwap.ts). */

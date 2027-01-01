@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { ExportButton } from '@/components/ExportButton';
 import { Info } from '@/components/ui';
 import { estActual, sumAreas } from '@/lib/calc';
-import { cachedDashboard, cachedDashboardRaw, cachedHomeExtras, cachedPcProduct, cachedProductAreaQty, cachedPromoters } from '@/lib/cached';
+import { cachedDashboard, cachedDashboardRaw, cachedHomeExtras, cachedPcProduct, cachedProductAreaQty, cachedPromoters, cachedAreaDay } from '@/lib/cached';
 import { isValidPeriod } from '@/lib/data';
 import { fmtValue, monthName, nf, pct } from '@/lib/format';
 import { HEROES } from '@/lib/heroes';
@@ -37,11 +37,11 @@ function Card({ id, kicker, title, sub, children, foot, width }: { id: string; k
   );
 }
 
-function Sec({ n, title, children, note }: { n: string; title: string; children: ReactNode; note?: ReactNode }) {
+function Sec({ n, title, children, note, className = '' }: { n: string; title: string; children: ReactNode; note?: ReactNode; className?: string }) {
   return (
-    <section className="overflow-hidden rounded-xl border border-[#C9D8F3] bg-white">
+    <section className={`flex flex-col overflow-hidden rounded-xl border border-[#C9D8F3] bg-white ${className}`}>
       <h3 className="m-0 bg-[#4D7BE0] px-3 py-2 text-center text-[13px] font-extrabold uppercase tracking-wide text-white">{n}. {title}</h3>
-      {children}
+      <div className="flex flex-1 flex-col [&>table]:h-full">{children}</div>
       {note && <p className="m-0 border-t border-[#E3EAF7] px-3 py-1.5 text-[11px] leading-snug text-muted">{note}</p>}
     </section>
   );
@@ -79,6 +79,7 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
   ]);
 
   const day = ex.soLastDay || d.lastDay;
+  const areaDay = await cachedAreaDay(d.period, day);
   const [yy, mm] = d.period.split('-').map(Number);
   const dateText = day ? `${HARI[new Date(yy, mm - 1, day).getDay()]}, ${day} ${monthName(d.period)}` : monthName(d.period);
   const tg = d.timeGone;
@@ -118,7 +119,9 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
     const units = list.reduce((s, r) => s + r.hp, 0);
     return { a, pc: d.pc[a.id] ?? 0, units, closing: closingToday([a.id]), nosell: nosellToday([a.id]) };
   });
-  const prod = [...areaRows].sort((x, y) => (y.pc ? y.units / y.pc : 0) - (x.pc ? x.units / x.pc : 0));
+  const dayAll = (ids: string[]) => ids.reduce((t, a) => t + (areaDay[a]?.all ?? 0), 0);
+  const dayPc = (ids: string[]) => ids.reduce((t, a) => t + (areaDay[a]?.pc ?? 0), 0);
+  const totUnits = areaRows.reduce((t, r) => t + r.units, 0);
 
   /* ---------- Report per trainer ---------- */
   const tierRows = (ids: string[]) => {
@@ -148,8 +151,8 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
 
       <div className="flex flex-col gap-10">
         <Card id={`report-mt-${d.period}`} width={1280} kicker="Laporan MT · Semua Area" title="OPPO Big Sampit" sub={`${dateText} · Time Gone ${day}/${new Date(yy, mm, 0).getDate()} = ${pct(tg)} · ${nf(totalPc)} PC`} foot={foot}>
-          <div className="grid grid-cols-3 items-start gap-3">
-            <div className="flex flex-col gap-3">
+          <div className="grid grid-cols-3 items-stretch gap-3">
+            <div className="flex flex-col gap-3 [&>section:last-child]:grow">
               <Sec n="1" title="Rekap PC per Trainer (hari ini)" note={`Closing = PC yang menjual ≥1 unit pada ${day} ${monthName(d.period)}. Nosell = PC yang tidak menjual apa pun hari itu.`}>
                 <T cols={[{ h: 'Trainer', left: true }, { h: 'PC' }, { h: 'Closing' }, { h: 'Nosell' }]}
                   rows={mtRows.map((r) => [r.t.name, nf(r.pc), green(r.closing), red(r.nosell)])}
@@ -166,19 +169,16 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
                   total={['TOTAL', nf(sum((r) => r.bk)), nf(sum((r) => r.pcBk)), nf(sum((r) => r.n - r.pcBk))]} />
               </Sec>
             </div>
-            <Sec n="4" title="PC Nosell hari ini per Area Sales">
-              <T cols={[{ h: 'Area · Sales', left: true }, { h: 'PC' }, { h: 'PC nosell' }]}
-                rows={areaRows.map((r) => [<span key="a">{r.a.name.toUpperCase()}<span className="block text-[11px] font-semibold text-muted">{r.a.salesName || '–'}</span></span>, nf(r.pc), red(r.nosell)])}
-                total={['TOTAL', nf(totalPc), nf(nosellToday(allIds))]} />
-            </Sec>
-            <Sec n="5" title="Produktivitas Area" note="Unit = HP yang di-scan PC bulan ini. Urut dari unit/PC tertinggi.">
-              <T cols={[{ h: 'Area', left: true }, { h: 'PC' }, { h: 'Unit' }, { h: 'Unit/PC' }, { h: 'Closing hari ini' }]}
-                rows={prod.map((r) => [r.a.name.toUpperCase(), nf(r.pc), nf(r.units), r.pc ? nf(r.units / r.pc, 1) : '–', `${r.closing}/${r.pc}`])}
-                total={['TOTAL', nf(totalPc), nf(areaRows.reduce((s, r) => s + r.units, 0)), totalPc ? nf(areaRows.reduce((s, r) => s + r.units, 0) / totalPc, 1) : '–', `${closingToday(allIds)}/${totalPc}`]} />
+            <Sec n="4" className="col-span-2" title={`Per Area Sales · hari ini (${day} ${monthName(d.period)}) & bulan ini`}
+              note={`All Type hari ini = unit HP semua karyawan; by PC = unit HP yang di-scan PC; % PC = by PC ÷ All Type. Closing/nosell = PC yang menjual / tidak menjual apa pun hari itu. Unit & Unit/PC = unit HP PC bulan ini.`}>
+              <T cols={[{ h: 'Area · Sales', left: true }, { h: 'PC' }, { h: 'Closing' }, { h: 'Nosell' }, { h: 'All Type hari ini' }, { h: 'By PC hari ini' }, { h: '% PC' }, { h: 'Unit PC bln ini' }, { h: 'Unit/PC' }]}
+                rows={areaRows.map((r) => [<span key="a">{r.a.name.toUpperCase()}<span className="block text-[11px] font-semibold text-muted">{r.a.salesName || '–'}</span></span>,
+                  nf(r.pc), green(r.closing), red(r.nosell), nf(dayAll([r.a.id])), nf(dayPc([r.a.id])), p0(dayPc([r.a.id]), dayAll([r.a.id])), nf(r.units), r.pc ? nf(r.units / r.pc, 1) : '–'])}
+                total={['TOTAL', nf(totalPc), nf(closingToday(allIds)), nf(nosellToday(allIds)), nf(dayAll(allIds)), nf(dayPc(allIds)), p0(dayPc(allIds), dayAll(allIds)), nf(totUnits), totalPc ? nf(totUnits / totalPc, 1) : '–']} />
             </Sec>
           </div>
           <div className="mt-3">
-            <Sec n="6" title="Coverage Value PC (Coverage Sell-Out PC)" note={allHasValue ? 'Angka = jumlah PC di kelompok value itu saat ini (ACV). EST = bila penjualan berlanjut dengan laju yang sama sampai akhir bulan. Value = harga Highest Retail di file.' : 'Value PC belum ada: upload ulang file REPORT HARIAN supaya harga per unit tersimpan.'}>
+            <Sec n="5" title="Coverage Value PC (Coverage Sell-Out PC)" note={allHasValue ? 'Angka = jumlah PC di kelompok value itu saat ini (ACV). EST = bila penjualan berlanjut dengan laju yang sama sampai akhir bulan. Value = harga Highest Retail di file.' : 'Value PC belum ada: upload ulang file REPORT HARIAN supaya harga per unit tersimpan.'}>
               <T cols={[{ h: 'Kelompok value', left: true }, ...trainers.map((t) => ({ h: t.name })), { h: 'Total ACV' }, { h: '%' }, { h: 'Total EST' }, { h: '%' }]}
                 rows={allTiers.map((x, i) => [<span key="l" className={x.warn ? 'text-[#D64545]' : 'text-blue-dark'}>{x.label}</span>, ...trainerTiers.map((tt) => nf(tt[i].acv)), <b key="a">{nf(x.acv)}</b>, p0(x.acv, x.n), nf(x.est), p0(x.est, x.n)])}
                 total={['TOTAL PC', ...trainers.map((t) => nf(pcsIn(t.areaIds).length)), nf(allTiers[0]?.n ?? 0), '', '', '']} />
@@ -199,8 +199,8 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
           return (
             <Card key={t.id} width={1120} id={`report-${t.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${d.period}`} kicker={`Report ${monthName(d.period)}`} title={t.name.toUpperCase()}
               sub={`Tanggal ${day || '–'} · Time Gone ${pct(tg)} · PIC: ${pics.join(' / ') || '–'}`} foot={foot}>
-              <div className="grid grid-cols-2 items-start gap-3">
-                <div className="flex flex-col gap-3">
+              <div className="grid grid-cols-2 items-stretch gap-3">
+                <div className="flex flex-col gap-3 [&>section:last-child]:grow">
                   <Sec n="1" title="PC Handle">
                     <T cols={[{ h: 'Jenis PC', left: true }, { h: 'Jumlah' }, { h: 'Nosell hari ini' }, { h: 'Closing hari ini' }]} rows={[['PC (Promoter)', nf(pcOf(ids)), red(nosellToday(ids)), green(closingToday(ids))]]} />
                   </Sec>
