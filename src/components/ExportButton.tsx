@@ -20,7 +20,9 @@ async function withFullSize<T>(el: HTMLElement, run: () => Promise<T>): Promise<
     if (cs.position === 'sticky') set(n, { position: 'static' });
   }
   // Lebarkan bagian ini sampai tabel terlebar muat penuh.
-  const wide = Math.max(el.scrollWidth, ...Array.from(el.querySelectorAll<HTMLElement>('table')).map((t) => t.scrollWidth + (t.getBoundingClientRect().left - el.getBoundingClientRect().left) * 2));
+  // Hanya tabel yang benar-benar terpotong (lebih lebar dari kotaknya) yang menambah lebar; tabel di kolom kanan tidak.
+  const extra = Math.max(0, ...Array.from(el.querySelectorAll<HTMLElement>('table')).map((t) => t.scrollWidth - (t.parentElement?.clientWidth ?? t.scrollWidth)));
+  const wide = Math.max(el.scrollWidth, el.clientWidth + extra);
   if (wide > el.clientWidth + 1) set(el, { width: `${Math.ceil(wide)}px`, maxWidth: 'none' });
   try {
     await new Promise((r) => requestAnimationFrame(() => r(null)));
