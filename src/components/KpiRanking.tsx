@@ -72,7 +72,7 @@ export function KpiTables({ d, kpiId }: { d: Dashboard; kpiId: string }) {
         <div className="flex flex-col gap-3">
           {r.trainers.map((t) => (
             <Link key={t.id} href={`/trainer/${t.id}?periode=${d.period}`} className="flex items-center gap-3.5 rounded-[18px] border border-line2 bg-tint px-4 py-3.5 text-ink no-underline hover:text-ink">
-              <div className="flex h-10 w-10 flex-none items-center justify-center rounded-full text-lg font-extrabold text-white" style={{ background: t.nonTrainer ? '#6B7385' : '#2F63D1' }}>{t.rank ?? '–'}</div>
+              <div className="flex h-10 w-10 flex-none items-center justify-center rounded-full text-lg font-extrabold text-white" style={{ background: t.nonTrainer ? '#6B7385' : '#C9780A' }}>{t.rank ?? '–'}</div>
               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <div className={`text-base font-extrabold ${t.nonTrainer ? 'text-grey' : 'text-blue-dark'}`}>{t.name}</div>
                 <div className="text-xs text-muted">{t.areaNames.join(', ')}</div>
@@ -132,7 +132,7 @@ export function OverallTables({ d, show = 'both' }: { d: Dashboard; show?: 'both
         <div className="flex flex-col gap-3">
           {o.trainers.map((t) => (
             <Link key={t.id} href={`/trainer/${t.id}?periode=${d.period}`} className="flex items-center gap-3.5 rounded-[18px] border border-line2 bg-tint px-4 py-3.5 text-ink no-underline hover:text-ink">
-              <div className="flex h-10 w-10 flex-none items-center justify-center rounded-full text-lg font-extrabold text-white" style={{ background: t.nonTrainer ? '#6B7385' : '#2F63D1' }}>{t.rank ?? '–'}</div>
+              <div className="flex h-10 w-10 flex-none items-center justify-center rounded-full text-lg font-extrabold text-white" style={{ background: t.nonTrainer ? '#6B7385' : '#C9780A' }}>{t.rank ?? '–'}</div>
               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <div className={`text-base font-extrabold ${t.nonTrainer ? 'text-grey' : 'text-blue-dark'}`}>{t.name}</div>
                 <div className="text-xs text-muted">{t.sub}</div>
@@ -192,7 +192,7 @@ export function KpiCards({ d, areaIds, link = true, active }: { d: Dashboard; ar
           </>
         );
         return link ? (
-          <Link key={k.id} href={kpiHref(k, d.period)} className={`${cls} transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:text-ink hover:shadow-[0_6px_18px_rgba(47,99,209,0.15)]`}>{inner}</Link>
+          <Link key={k.id} href={kpiHref(k, d.period)} className={`${cls} transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:text-ink hover:shadow-[0_6px_18px_rgba(190,120,20,0.2)]`}>{inner}</Link>
         ) : <div key={k.id} className={cls}>{inner}</div>;
       })}
     </div>

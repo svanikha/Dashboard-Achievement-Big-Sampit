@@ -17,8 +17,8 @@ import { requireViewer } from '@/lib/viewer';
 export const dynamic = 'force-dynamic';
 
 const PALETTE: Record<'HP' | 'IoT', { bg: string; fg: string }[]> = {
-  HP: [{ bg: '#1F4FB8', fg: '#fff' }, { bg: '#6E96E8', fg: '#0F1F44' }, { bg: '#BFD2F7', fg: '#1E2A44' }, { bg: '#93B3F0', fg: '#1E2A44' }],
-  IoT: [{ bg: '#6A4B3B', fg: '#fff' }, { bg: '#B08A72', fg: '#1E2A44' }, { bg: '#E5D3C6', fg: '#1E2A44' }, { bg: '#CDB4A3', fg: '#1E2A44' }],
+  HP: [{ bg: '#A8520A', fg: '#fff' }, { bg: '#E0A030', fg: '#3B2410' }, { bg: '#F6DDA0', fg: '#2E2416' }, { bg: '#F0C46A', fg: '#2E2416' }],
+  IoT: [{ bg: '#6A4B3B', fg: '#fff' }, { bg: '#B08A72', fg: '#2E2416' }, { bg: '#E5D3C6', fg: '#2E2416' }, { bg: '#CDB4A3', fg: '#2E2416' }],
 };
 
 

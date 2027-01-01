@@ -31,13 +31,13 @@ export function HomeDaily({ period, prev, lastDay, daily, prevDaily, label = 'Sa
             <div className="h-[240px] w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={rows} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
-                  <CartesianGrid stroke="#D9E3F5" vertical={false} />
-                  <XAxis dataKey="day" tick={{ fontSize: 10, fill: '#3A4766' }} interval="preserveStartEnd" minTickGap={6} />
-                  <YAxis tick={{ fontSize: 10, fill: '#5A6785' }} allowDecimals={false} />
+                  <CartesianGrid stroke="#F2E3C0" vertical={false} />
+                  <XAxis dataKey="day" tick={{ fontSize: 10, fill: '#5A4630' }} interval="preserveStartEnd" minTickGap={6} />
+                  <YAxis tick={{ fontSize: 10, fill: '#7A6448' }} allowDecimals={false} />
                   <Tooltip formatter={(v, name) => [`${nf(Number(v))} unit`, String(name)]} labelFormatter={(l) => `Tanggal ${l}`} />
                   <Legend wrapperStyle={{ fontSize: 12 }} />
                   <Line type="monotone" dataKey="prev" name={monthShort(prev)} stroke="#B9A394" strokeWidth={2} strokeDasharray="5 4" dot={false} connectNulls animationDuration={600} />
-                  <Line type="monotone" dataKey="cur" name={monthShort(period)} stroke={ci ? '#7B5B4A' : '#2F63D1'} strokeWidth={3} dot={{ r: 2.5 }} connectNulls={false} animationDuration={600} />
+                  <Line type="monotone" dataKey="cur" name={monthShort(period)} stroke={ci ? '#7B5B4A' : '#C9780A'} strokeWidth={3} dot={{ r: 2.5 }} connectNulls={false} animationDuration={600} />
                 </LineChart>
               </ResponsiveContainer>
             </div>
