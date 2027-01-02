@@ -36,6 +36,15 @@ export const AREA_PROGRAMS: AreaProgram[] = [
   },
 ];
 
+/** Pencapaian lintas bulan 23 Des–23 Jan (kolom "Target Reno17 23 Des - 23 Jan"); tab sendiri di menu Reno17. */
+export const LONG_PROGRAM: AreaProgram = {
+  title: 'Reno17 23 Des–23 Jan', product: 'RENO17', start: '2026-12-23', end: '2027-01-23', key: 'heroes_area_targets_long',
+  targets: {
+    'Gunung Mas': 25, 'Kasongan': 30, 'Lamandau': 30, 'Muara Teweh': 30, 'Pangkalanbun 1': 35,
+    'Pangkalanbun 2': 25, 'PKY 1': 80, 'PKY 2': 40, 'Puruk Cahu': 25, 'Sampit Kota 1': 60,
+  },
+};
+
 /** Program untuk bulan itu (null bila tidak ada). */
 export const areaProgramFor = (period: string): AreaProgram | null =>
   AREA_PROGRAMS.find((p) => p.start.slice(0, 7) <= period && period <= p.end.slice(0, 7)) ?? null;

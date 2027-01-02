@@ -2,7 +2,7 @@
 /* Semua perubahan data oleh admin. Setiap fungsi memeriksa login admin di server lebih dulu. */
 import { revalidatePath, updateTag } from 'next/cache';
 import { DATA_TAG } from '@/lib/cached';
-import { AREA_PROGRAMS } from '@/lib/heroes';
+import { AREA_PROGRAMS, LONG_PROGRAM } from '@/lib/heroes';
 import { OLD_UPLOAD_PAGE, UPLOAD_PARSER } from '@/lib/uploadVersion';
 import { z } from 'zod';
 import { audit, hashPassword, requireAdmin } from '@/lib/auth';
@@ -411,7 +411,7 @@ export async function setHeroesTargets(text: string, kind: 'pc' | 'area' = 'pc',
   const me = await requireAdmin();
   const raw = String(text ?? '').slice(0, 50_000);
   const n = Object.keys(parseTargets(raw)).length;
-  const key = kind === 'area' ? (AREA_PROGRAMS.find((p) => p.key === programKey)?.key ?? AREA_PROGRAMS[0].key) : 'heroes_targets';
+  const key = kind === 'area' ? ([...AREA_PROGRAMS, LONG_PROGRAM].find((p) => p.key === programKey)?.key ?? AREA_PROGRAMS[0].key) : 'heroes_targets';
   if (n) await q(`insert into app_secrets (key, value) values ($1, $2) on conflict (key) do update set value = excluded.value, updated_at = now()`, [key, raw]);
   else await q(`delete from app_secrets where key = $1`, [key]);
   await audit(me, kind === 'area' ? 'atur target area Reno17' : 'atur target Reno17 Heroes', `${n} ${kind === 'area' ? 'area' : 'PC'}`);

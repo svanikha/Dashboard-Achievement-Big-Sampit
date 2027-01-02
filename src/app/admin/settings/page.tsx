@@ -8,7 +8,7 @@ import { HeroesTargets } from './HeroesTargets';
 import { ModelPrices } from './ModelPrices';
 import { parsePrices, priceKey } from '@/lib/prices';
 import { compareModels } from '@/lib/parse';
-import { AREA_PROGRAMS, HEROES } from '@/lib/heroes';
+import { AREA_PROGRAMS, HEROES, LONG_PROGRAM } from '@/lib/heroes';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,7 +19,7 @@ export default async function SettingsPage() {
     q<{ name: string; at: string }>('select name, at from viewer_logins order by at desc limit 20'),
     extraViewers(),
     q1<{ value: string }>(`select value from app_secrets where key = 'heroes_targets'`),
-    q<{ key: string; value: string }>(`select key, value from app_secrets where key = any($1::text[])`, [AREA_PROGRAMS.map((p) => p.key)]),
+    q<{ key: string; value: string }>(`select key, value from app_secrets where key = any($1::text[])`, [[...AREA_PROGRAMS, LONG_PROGRAM].map((p) => p.key)]),
     q1<{ value: string }>(`select value from app_secrets where key = 'model_prices'`),
     q<{ model: string; category: string }>(`select model, min(category) as category from v_promoter_daily
       where period >= to_char(now() - interval '2 months', 'YYYY-MM') and model <> '' group by 1`).catch(() => []),
@@ -40,7 +40,7 @@ export default async function SettingsPage() {
   return (
     <div className="flex flex-col gap-6">
       <ViewerAccess extra={extra} active={!!secret} updatedAt={secret ? String(secret.updated_at) : null} logins={logins.map((l) => ({ name: l.name, at: String(new Date(l.at).toISOString()) }))} />
-      {[...AREA_PROGRAMS].reverse().map((p) => (
+      {[LONG_PROGRAM, ...[...AREA_PROGRAMS].reverse()].map((p) => (
         <HeroesTargets key={p.key} programKey={p.key} initial={at.find((x) => x.key === p.key)?.value ?? Object.entries(p.targets).map(([k, v]) => `${k} = ${v}`).join('\n')} title={p.title} period={`${p.start} s/d ${p.end}`} kind="area" />
       ))}
       <HeroesTargets initial={ht?.value ?? ''} title={HEROES.name} period={`${HEROES.start} s/d ${HEROES.end}`} />
