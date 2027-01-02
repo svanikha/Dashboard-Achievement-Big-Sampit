@@ -128,6 +128,16 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
       bk: bk.reduce((s, x) => s + x, 0), pcBk: bk.filter((x) => x > 0).length, n: list.length,
     };
   });
+  /** Klasifikasi unit & sell out produk per area sales (untuk report per trainer). */
+  const areaCov = (ids: string[]) => d.areas.filter((a) => ids.includes(a.id)).map((a) => {
+    const list = pcsIn([a.id]);
+    const bk = list.map((r) => bkBy.get(keyOf(r.areaId, r.name))?.qty ?? 0);
+    return {
+      a, u0: list.filter((r) => r.hp <= 0).length, u5: list.filter((r) => r.hp > 0 && r.hp < 5).length, u10: list.filter((r) => r.hp >= 5 && r.hp < 10).length,
+      bk: bk.reduce((x, y) => x + y, 0), pcBk: bk.filter((x) => x > 0).length, n: list.length,
+    };
+  });
+  const areaCell = (a: (typeof d.areas)[number]) => <span key="a">{a.name.toUpperCase()}<span className="block text-[11px] font-semibold text-muted">{a.salesName || '–'}</span></span>;
   const sum = (f: (r: (typeof mtRows)[number]) => number) => mtRows.reduce((s, r) => s + f(r), 0);
   const areaRows = [...d.areas].map((a) => {
     const list = pcsIn([a.id]);
@@ -213,6 +223,8 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
           ];
           const tiers = tierRows(ids);
           const hasValue = pcsIn(ids).some((r) => r.value > 0);
+          const cov = areaCov(ids);
+          const cs = (f: (r: (typeof cov)[number]) => number) => cov.reduce((x, r) => x + f(r), 0);
           return (
             <Card key={t.id} width={1120} id={`report-${t.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${d.period}`} kicker={`Report ${monthName(d.period)}`} title={t.name.toUpperCase()}
               sub={`Tanggal ${day || '–'} · Time Gone ${pct(tg)} · PIC: ${pics.join(' / ') || '–'}`} foot={foot}>
@@ -229,6 +241,18 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
                 <Sec n="3" title="Coverage Sell-Out PC" note={hasValue ? 'ACV = jumlah PC di kelompok itu saat ini; EST = bila penjualan berlanjut dengan laju yang sama sampai akhir bulan. Value = harga Highest Retail di file.' : 'Value PC belum ada: upload ulang file REPORT HARIAN supaya harga per unit tersimpan.'}>
                   <T cols={[{ h: 'Kelompok value', left: true }, { h: 'Total PC' }, { h: 'ACV' }, { h: '%' }, { h: 'EST' }, { h: '%' }]}
                     rows={tiers.map((x) => [<span key="l" className={x.warn ? 'text-[#D64545]' : 'text-[#8A4500]'}>{x.label}</span>, nf(x.n), nf(x.acv), p0(x.acv, x.n), nf(x.est), p0(x.est, x.n)])} />
+                </Sec>
+              </div>
+              <div className="mt-3 grid grid-cols-2 items-stretch gap-3">
+                <Sec n="4" title="Klasifikasi Unit PC bulan ini" note="Per area sales. Unit HP (All Type) yang di-scan PC bulan ini. < 5 unit = 1–4 unit; < 10 unit = 5–9 unit.">
+                  <T cols={[{ h: 'Area · Sales', left: true }, { h: '0 unit' }, { h: '< 5 unit' }, { h: '< 10 unit' }]}
+                    rows={cov.map((r) => [areaCell(r.a), red(r.u0), red(r.u5), nf(r.u10)])}
+                    total={['TOTAL', nf(cs((r) => r.u0)), nf(cs((r) => r.u5)), nf(cs((r) => r.u10))]} />
+                </Sec>
+                <Sec n="5" title={`PC Sell Out ${product} (bulan ini)`} note={`Per area sales. Sell Out = unit ${product} yang di-scan PC bulan ini. PC closing = PC yang sudah menjual ${product}; PC nosell = belum.`}>
+                  <T cols={[{ h: 'Area · Sales', left: true }, { h: 'Sell Out' }, { h: 'PC closing' }, { h: 'PC nosell' }]}
+                    rows={cov.map((r) => [areaCell(r.a), nf(r.bk), green(r.pcBk), red(r.n - r.pcBk)])}
+                    total={['TOTAL', nf(cs((r) => r.bk)), nf(cs((r) => r.pcBk)), nf(cs((r) => r.n - r.pcBk))]} />
                 </Sec>
               </div>
             </Card>
