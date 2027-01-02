@@ -67,7 +67,7 @@ export default async function PromoterPage({ searchParams }: { searchParams: SP 
   if (!name) notFound();
   await requireViewer(`/promoter?nama=${encodeURIComponent(name)}`);
   const d = await loadDashboard(sp.periode);
-  const [p, heroes] = await Promise.all([loadPromoterDetail(name, d.period, { start: HEROES.start, end: HEROES.end }), cachedHeroes()]);
+  const [p, heroes] = await Promise.all([loadPromoterDetail(name, d.period, { start: HEROES.start, end: HEROES.end }), cachedHeroes(d.period)]);
   const product = HEROES.name.replace(/\s*Heroes$/, '');
   const key = name.toUpperCase();
   const hero = heroWinners(heroes.rows).find((r) => r.name.toUpperCase() === key) ?? null;

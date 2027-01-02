@@ -1,5 +1,5 @@
 import type { HeroesData } from './data';
-import { AREA_PROGRAM, periodTimeGone } from './heroes';
+import { AREA_PROGRAMS, areaProgramFor, periodTimeGone } from './heroes';
 import { isPoKpi } from './nav';
 import type { Dashboard } from './types';
 
@@ -9,10 +9,12 @@ export const RENO_SO_NAME = 'Sell Out BK Reno 17';
 /** Bulan-bulan yang tersentuh periode program area Reno17. */
 export const programPeriods = () => {
   const out: string[] = [];
-  for (let p = AREA_PROGRAM.start.slice(0, 7); p <= AREA_PROGRAM.end.slice(0, 7);) {
-    out.push(p);
-    const [y, m] = p.split('-').map(Number);
-    p = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`;
+  for (const prog of AREA_PROGRAMS) {
+    for (let p = prog.start.slice(0, 7); p <= prog.end.slice(0, 7);) {
+      if (!out.includes(p)) out.push(p);
+      const [y, m] = p.split('-').map(Number);
+      p = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`;
+    }
   }
   return out;
 };
@@ -23,11 +25,12 @@ export const programPeriods = () => {
  * Hanya untuk bulan yang tersentuh program; bulan lain tetap memakai KPI PO apa adanya.
  */
 export function applyRenoSellOut(d: Dashboard, h: HeroesData): Dashboard {
-  if (!programPeriods().includes(d.period)) return d;
+  if (!areaProgramFor(d.period)) return d;
+  const prog = h.program;
   return {
     ...d,
     kpis: d.kpis.map((k) => (isPoKpi(k)
-      ? { ...k, name: RENO_SO_NAME, unit: 'unit', target: { ...h.areaTargets }, actual: { ...h.areaQty }, tg: periodTimeGone(AREA_PROGRAM.start, AREA_PROGRAM.end, h.areaLast), swap: true }
+      ? { ...k, name: RENO_SO_NAME, unit: 'unit', target: { ...h.areaTargets }, actual: { ...h.areaQty }, tg: periodTimeGone(prog.start, prog.end, h.areaLast), swap: true, swapLabel: prog.title.replace(/^Reno17\s*/, '') }
       : k)),
   };
 }

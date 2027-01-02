@@ -1,7 +1,7 @@
 /* Skema database. Dijalankan otomatis (idempoten) saat aplikasi pertama kali tersambung ke database,
    jadi tidak ada SQL yang perlu dijalankan manual. Tambahkan perubahan baru di akhir sebagai langkah baru. */
 
-export const SCHEMA_VERSION = 12;
+export const SCHEMA_VERSION = 13;
 
 export const SCHEMA_SQL = /* sql */ `
 create extension if not exists pgcrypto;
@@ -293,4 +293,20 @@ select * from (values
   ('Watch Series', 'IoT', '^(Watch|Band)', 5),
   ('Enco Series', 'IoT', '^Enco', 6)
 ) v(name, category, pattern, sort) where not exists (select 1 from series);
+
+-- v13: target Januari 2027 dari tabel target Nikha (Sell Out All Type unit, Sell In rupiah).
+-- Hanya mengisi yang masih kosong; angka yang sudah diubah admin di menu Target tidak ditimpa.
+insert into targets (period, area_id, kpi_id, value)
+select '2027-01', a.id, k.id, v.val from (values
+  ('Gunung Mas', 'so_all', 215), ('Kasongan', 'so_all', 375), ('Lamandau', 'so_all', 370), ('Muara Teweh', 'so_all', 300),
+  ('Pangkalanbun 1', 'so_all', 345), ('Pangkalanbun 2', 'so_all', 195), ('PKY 1', 'so_all', 485), ('PKY 2', 'so_all', 300),
+  ('Puruk Cahu', 'so_all', 185), ('Sampit Kota 1', 'so_all', 530),
+  ('Gunung Mas', 'sell_in', 800000000), ('Kasongan', 'sell_in', 1470000000), ('Lamandau', 'sell_in', 1350000000),
+  ('Muara Teweh', 'sell_in', 1080000000), ('Pangkalanbun 1', 'sell_in', 1350000000), ('Pangkalanbun 2', 'sell_in', 700000000),
+  ('PKY 1', 'sell_in', 1890000000), ('PKY 2', 'sell_in', 860000000), ('Puruk Cahu', 'sell_in', 750000000),
+  ('Sampit Kota 1', 'sell_in', 1750000000)
+) v(area, code, val)
+join areas a on lower(a.name) = lower(v.area)
+join kpis k on k.code = v.code
+on conflict (period, area_id, kpi_id) do nothing;
 `;

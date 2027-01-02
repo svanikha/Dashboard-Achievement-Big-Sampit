@@ -29,6 +29,6 @@ export const cachedMonthlySeries = unstable_cache(loadMonthlySeries, ['monthly-s
 /** Dashboard untuk halaman publik: KPI PO ditampilkan sebagai Sell Out BK Reno 17 (lihat renoSwap.ts). */
 export async function cachedDashboard(period?: string) {
   const d = await cachedDashboardRaw(period);
-  return programPeriods().includes(d.period) ? applyRenoSellOut(d, await cachedHeroes()) : d;
+  return programPeriods().includes(d.period) ? applyRenoSellOut(d, await cachedHeroes(d.period)) : d;
 }
 export const cachedKpiNav = unstable_cache(() => q<{ code: string; name: string; source: string }>('select code, name, source from kpis where active order by sort, name'), ['kpi-nav'], opts);
