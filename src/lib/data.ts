@@ -2,7 +2,7 @@ import 'server-only';
 import { compareModels } from './parse';
 import { q, q1 } from './db';
 import { daysInMonth, NON_TRAINER, prevPeriod, timeGone } from './calc';
-import { HEROES, parseTargets, type HeroRow, areaProgramOrLast, type AreaProgram } from './heroes';
+import { HEROES, parseTargets, type HeroRow, areaProgramOrLast, LONG_PROGRAM, type AreaProgram } from './heroes';
 import { jakartaToday } from './format';
 import { parsePrices, priceKey, valueOf, type ModelSale } from './prices';
 import type { AreaInfo, Dashboard, KpiData, Settings, TrainerInfo } from './types';
@@ -452,8 +452,9 @@ export async function loadHomeExtras(period: string, areaIds: string[] | null = 
 /** area*: penjualan Reno17 semua karyawan per area dalam periode AREA_PROGRAM, dan target area (id area → target). */
 export type HeroesData = { program: AreaProgram; rows: HeroRow[]; lastDate: string | null; hasTargets: boolean; areaQty: Record<string, number>; areaTargets: Record<string, number>; areaLast: string | null };
 
-export async function loadHeroes(period: string): Promise<HeroesData> {
-  const AREA_PROGRAM = areaProgramOrLast(period);
+/** long = pencapaian 23 Des–23 Jan (LONG_PROGRAM) di bagian area/trainer; Top PC tetap periode HEROES. */
+export async function loadHeroes(period: string, long = false): Promise<HeroesData> {
+  const AREA_PROGRAM = long ? LONG_PROGRAM : areaProgramOrLast(period);
   const key = HEROES.product.replace(/[^A-Z0-9]/g, '');
   const [rows, tgt] = await Promise.all([
     q<{ area_id: string; name: string; model: string; qty: number; last: string }>(
