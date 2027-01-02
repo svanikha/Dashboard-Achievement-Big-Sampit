@@ -4,19 +4,19 @@ import { useRouter } from 'next/navigation';
 import { Panel, PanelTitle } from '@/components/ui';
 import { setHeroesTargets } from '../actions';
 
-export function HeroesTargets({ initial, title, period, kind = 'pc' }: { initial: string; title: string; period: string; kind?: 'pc' | 'area' }) {
+export function HeroesTargets({ initial, title, period, kind = 'pc', programKey }: { initial: string; title: string; period: string; kind?: 'pc' | 'area'; programKey?: string }) {
   const router = useRouter();
   const [text, setText] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok?: string; error?: string } | null>(null);
   async function save() {
     setBusy(true);
-    const r = await setHeroesTargets(text, kind);
+    const r = await setHeroesTargets(text, kind, programKey);
     setBusy(false); setMsg(r);
     if (!r.error) router.refresh();
   }
   return (
-    <Panel id={kind === 'area' ? 'heroes-area-targets' : 'heroes-targets'} className="max-w-[760px]">
+    <Panel id={kind === 'area' ? `heroes-area-targets-${programKey ?? ''}` : 'heroes-targets'} className="max-w-[760px]">
       <PanelTitle title={`${kind === 'area' ? 'Target Area' : 'Target PC'} · ${title}`} />
       <div className="flex flex-col gap-3">
         {kind === 'area' ? (

@@ -14,18 +14,35 @@ export const HEROES = {
   ],
 } as const;
 
-/** Ranking sales (area) & trainer Reno17 dalam periode target area. Target trainer = jumlah target area yang dipegang.
- *  targets = bawaan (dari tabel target Nikha); admin bisa menggantinya di Pengaturan. */
-export const AREA_PROGRAM = {
-  title: 'Reno17 23–31 Desember',
-  product: 'RENO17',
-  start: '2026-12-23',
-  end: '2026-12-31',
-  targets: {
-    'Sampit Kota 1': 20, 'PKY 1': 30, 'Lamandau': 10, 'Pangkalanbun 2': 10, 'Pangkalanbun 1': 15,
-    'Kasongan': 10, 'Puruk Cahu': 10, 'PKY 2': 15, 'Gunung Mas': 10, 'Muara Teweh': 10,
-  } as Record<string, number>,
-};
+export type AreaProgram = { title: string; product: string; start: string; end: string; targets: Record<string, number>; key: string };
+
+/** Ranking sales (area) & trainer Reno17 per periode target area. Target trainer = jumlah target area yang dipegang.
+ *  targets = bawaan (dari tabel target Nikha); admin bisa menggantinya di Pengaturan (app_secrets `key`). */
+export const AREA_PROGRAMS: AreaProgram[] = [
+  {
+    title: 'Reno17 23–31 Desember', product: 'RENO17', start: '2026-12-23', end: '2026-12-31', key: 'heroes_area_targets',
+    targets: {
+      'Sampit Kota 1': 20, 'PKY 1': 30, 'Lamandau': 10, 'Pangkalanbun 2': 10, 'Pangkalanbun 1': 15,
+      'Kasongan': 10, 'Puruk Cahu': 10, 'PKY 2': 15, 'Gunung Mas': 10, 'Muara Teweh': 10,
+    },
+  },
+  {
+    // Target Januari 2027 (kolom "Target Reno17 Januari" di tabel target Nikha).
+    title: 'Reno17 Januari', product: 'RENO17', start: '2027-01-01', end: '2027-01-31', key: 'heroes_area_targets_2027-01',
+    targets: {
+      'Gunung Mas': 20, 'Kasongan': 25, 'Lamandau': 25, 'Muara Teweh': 25, 'Pangkalanbun 1': 30,
+      'Pangkalanbun 2': 20, 'PKY 1': 60, 'PKY 2': 35, 'Puruk Cahu': 20, 'Sampit Kota 1': 55,
+    },
+  },
+];
+
+/** Program untuk bulan itu (null bila tidak ada). */
+export const areaProgramFor = (period: string): AreaProgram | null =>
+  AREA_PROGRAMS.find((p) => p.start.slice(0, 7) <= period && period <= p.end.slice(0, 7)) ?? null;
+
+/** Program bulan itu, atau program terakhir sebelum bulan itu (dipakai halaman Reno17 di bulan tanpa program). */
+export const areaProgramOrLast = (period: string): AreaProgram =>
+  areaProgramFor(period) ?? [...AREA_PROGRAMS].reverse().find((p) => p.start.slice(0, 7) <= period) ?? AREA_PROGRAMS[0];
 
 /** Hari ke-berapa dari total hari periode, menurut tanggal data terakhir (mis. 23 Des dari 23–31 Des = 1/9). */
 export function periodTimeGone(start: string, end: string, last: string | null): number {

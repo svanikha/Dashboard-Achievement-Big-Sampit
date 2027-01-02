@@ -2,7 +2,7 @@ import 'server-only';
 import { compareModels } from './parse';
 import { q, q1 } from './db';
 import { daysInMonth, NON_TRAINER, prevPeriod, timeGone } from './calc';
-import { HEROES, parseTargets, type HeroRow, AREA_PROGRAM } from './heroes';
+import { HEROES, parseTargets, type HeroRow, areaProgramOrLast, type AreaProgram } from './heroes';
 import { jakartaToday } from './format';
 import { parsePrices, priceKey, valueOf, type ModelSale } from './prices';
 import type { AreaInfo, Dashboard, KpiData, Settings, TrainerInfo } from './types';
@@ -450,9 +450,10 @@ export async function loadHomeExtras(period: string, areaIds: string[] | null = 
 /* ---------- Reno17 Heroes: sell-out produk per PC dalam periode program (bisa melewati dua bulan) ---------- */
 
 /** area*: penjualan Reno17 semua karyawan per area dalam periode AREA_PROGRAM, dan target area (id area → target). */
-export type HeroesData = { rows: HeroRow[]; lastDate: string | null; hasTargets: boolean; areaQty: Record<string, number>; areaTargets: Record<string, number>; areaLast: string | null };
+export type HeroesData = { program: AreaProgram; rows: HeroRow[]; lastDate: string | null; hasTargets: boolean; areaQty: Record<string, number>; areaTargets: Record<string, number>; areaLast: string | null };
 
-export async function loadHeroes(): Promise<HeroesData> {
+export async function loadHeroes(period: string): Promise<HeroesData> {
+  const AREA_PROGRAM = areaProgramOrLast(period);
   const key = HEROES.product.replace(/[^A-Z0-9]/g, '');
   const [rows, tgt] = await Promise.all([
     q<{ area_id: string; name: string; model: string; qty: number; last: string }>(
@@ -472,7 +473,7 @@ export async function loadHeroes(): Promise<HeroesData> {
         where category = 'HP' and qty > 0 and regexp_replace(upper(model), '[^A-Z0-9]', '', 'g') like $1
           and (period || '-' || lpad(day::text, 2, '0')) between $2 and $3
         group by area_id`, [`${akey}%`, AREA_PROGRAM.start, AREA_PROGRAM.end]).catch(() => []),
-    q1<{ value: string }>(`select value from app_secrets where key = 'heroes_area_targets'`).catch(() => null),
+    q1<{ value: string }>(`select value from app_secrets where key = $1`, [AREA_PROGRAM.key]).catch(() => null),
     q<{ id: string; name: string }>(`select id, name from areas`),
   ]);
   const byName = new Map(areas.map((a) => [a.name.toUpperCase().replace(/\s+/g, ' '), a.id]));
@@ -493,7 +494,7 @@ export async function loadHeroes(): Promise<HeroesData> {
     m.set(k, x);
     if (!lastDate || r.last > lastDate) lastDate = r.last;
   }
-  return { rows: [...m.values()], lastDate, hasTargets: Object.keys(targets).length > 0, areaQty, areaTargets, areaLast };
+  return { program: AREA_PROGRAM, rows: [...m.values()], lastDate, hasTargets: Object.keys(targets).length > 0, areaQty, areaTargets, areaLast };
 }
 
 /** Riwayat Sell In (HP) 4 bulan terakhir: per tanggal, area, toko, tipe. areaIds kosong = semua area. */

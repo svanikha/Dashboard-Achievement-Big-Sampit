@@ -4,7 +4,6 @@ import { EstBadge, Info, Panel, PanelTitle } from '@/components/ui';
 import { fmtValue, nf, pct, rankColor } from '@/lib/format';
 import { kpiRanking, kpiSummary, overallRanking, tgOf } from '@/lib/rankings';
 import { kpiHref } from '@/lib/nav';
-import { AREA_PROGRAM } from '@/lib/heroes';
 import type { Dashboard } from '@/lib/types';
 
 /** Total PC dari beberapa area. */
@@ -187,7 +186,7 @@ export function KpiCards({ d, areaIds, link = true, active }: { d: Dashboard; ar
               <div className="absolute inset-y-0 left-0 rounded bg-blue" style={{ width: `${Math.min(100, (s.ach ?? 0) * 100)}%` }} />
               <div className="absolute -inset-y-1 w-0.5 bg-brown" style={{ left: `${tgPct}%` }} />
             </div>
-            <div className="text-[11px] leading-snug text-ink2 sm:text-[13px]">Aktual <b>{fmtValue(s.actual, k.unit)}</b> dari target <b>{s.target ? fmtValue(s.target, k.unit) : 'belum diisi'}</b>{k.swap && <> · {AREA_PROGRAM.title.replace(/^Reno17\s*/, '')}</>}</div>
+            <div className="text-[11px] leading-snug text-ink2 sm:text-[13px]">Aktual <b>{fmtValue(s.actual, k.unit)}</b> dari target <b>{s.target ? fmtValue(s.target, k.unit) : 'belum diisi'}</b>{k.swap && k.swapLabel && <> · {k.swapLabel}</>}</div>
             {link && <div className="mt-auto text-[11px] font-extrabold text-blue sm:text-xs">Lihat detail →</div>}
           </>
         );

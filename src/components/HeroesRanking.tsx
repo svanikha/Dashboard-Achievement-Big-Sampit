@@ -4,7 +4,7 @@ import { Info, Panel, PanelTitle } from '@/components/ui';
 import { ShowAll } from '@/components/ShowAll';
 import { xr } from '@/lib/rows';
 import type { HeroesData } from '@/lib/data';
-import { AREA_PROGRAM, fmtDay, HEROES, heroWinners, periodTimeGone, type HeroResult } from '@/lib/heroes';
+import { fmtDay, HEROES, heroWinners, periodTimeGone, type HeroResult } from '@/lib/heroes';
 import { compareModels } from '@/lib/parse';
 import { nf, pct } from '@/lib/format';
 import type { Dashboard } from '@/lib/types';
@@ -17,6 +17,7 @@ const achTone = (r: number | null) => (r == null ? 'text-muted' : r >= 1 ? 'text
 
 /** Ranking sales (per area) dan trainer untuk Reno17 dalam periode target area: target, qty sell out (semua karyawan), Ach %. */
 function AreaTrainerRanking({ d, data }: { d: Dashboard; data: HeroesData }) {
+  const AREA_PROGRAM = data.program;
   const tg = periodTimeGone(AREA_PROGRAM.start, AREA_PROGRAM.end, data.areaLast);
   const ach = (q: number, t: number) => (t > 0 ? q / t : null);
   const areas = d.areas.map((a) => ({ a, t: data.areaTargets[a.id] ?? 0, q: data.areaQty[a.id] ?? 0 }))

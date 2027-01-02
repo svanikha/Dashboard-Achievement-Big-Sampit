@@ -6,7 +6,7 @@ import { PcProductRanking } from '@/components/PcProductRanking';
 import { PageShell, SetupNeeded, SiteHeader } from '@/components/SiteHeader';
 import Link from 'next/link';
 import { Badge, Empty, Tabs } from '@/components/ui';
-import { AREA_PROGRAM, HEROES } from '@/lib/heroes';
+import { HEROES } from '@/lib/heroes';
 import { cachedDashboardRaw as loadDashboard, cachedHeroes, cachedPcProduct } from '@/lib/cached';
 import { applyRenoSellOut } from '@/lib/renoSwap';
 import { fmtValue, monthName, nf, pct } from '@/lib/format';
@@ -35,7 +35,7 @@ export default async function Reno17Page({ searchParams }: { searchParams: Promi
   const product = poKpi ? productOf(poKpi) : HEROES.name.replace(/\s*Heroes$/, '');
   const [pc, heroes] = await Promise.all([
     poKpi ? cachedPcProduct(d.period, product, poKpi.id) : null,
-    cachedHeroes(),
+    cachedHeroes(d.period),
   ]);
   const po = poKpi ? kpiSummary(d, poKpi) : null;
   const allPo = pc ? pc.po.reduce((s, r) => s + r.qty, 0) + pc.nonPc.reduce((s, r) => s + r.qty, 0) : 0;
@@ -46,7 +46,7 @@ export default async function Reno17Page({ searchParams }: { searchParams: Promi
   const stats: [string, string, string, Tab][] = [
     ['PO', po ? fmtValue(po.actual, 'unit') : '–', po?.target ? `${pct(po.ach)} dari target ${nf(po.target)}` : 'target belum diisi', 'po'],
     ['Pickup', nf(allPicked), allPo ? `${pct(allPicked / allPo)} dari ${nf(allPo)} PO` : 'belum ada data', 'pickup'],
-    ['Sell Out', nf(soQty), soTarget ? `${pct(soQty / soTarget)} dari target ${nf(soTarget)} · ${AREA_PROGRAM.title.replace(/^Reno17\s*/, '')}` : 'target belum diisi', 'sellout'],
+    ['Sell Out', nf(soQty), soTarget ? `${pct(soQty / soTarget)} dari target ${nf(soTarget)} · ${heroes.program.title.replace(/^Reno17\s*/, '')}` : 'target belum diisi', 'sellout'],
     ['Top 1–30 PC', heroes.rows.length ? `${heroes.rows.length} PC` : '–', 'sudah jual Reno17 · 23 Des–23 Jan', 'top'],
   ];
 
